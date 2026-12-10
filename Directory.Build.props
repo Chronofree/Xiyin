@@ -1,0 +1,12 @@
+<Project>
+  <!-- 所有项目共用：编译时检查 .editorconfig 里的代码风格规则 -->
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- IDE0005（未使用的 using）要生成文档文件才会在编译时检查；不要求写文档注释 -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- 文档文件只给检查用，不放进发布包 -->
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+</Project>

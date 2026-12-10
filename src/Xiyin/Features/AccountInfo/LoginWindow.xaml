@@ -1,0 +1,110 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Xiyin.Features.AccountInfo.LoginWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="登录社区账号">
+
+    <Grid x:Name="Root" Padding="24,20,24,20" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="登录社区账号" Style="{StaticResource XiyinSectionTitleStyle}" />
+
+        <!-- 单设备登录的提示 -->
+        <Border Grid.Row="1"
+                Padding="12,10"
+                CornerRadius="8"
+                BorderThickness="1"
+                BorderBrush="{ThemeResource XiyinStrokeBrush}"
+                Background="{ThemeResource XiyinLayerBrush}">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE7BA;"
+                          FontSize="16"
+                          Margin="0,2,0,0"
+                          VerticalAlignment="Top"
+                          Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                <TextBlock Grid.Column="1"
+                           Text="社区账号同一时间只能在一台设备上登录。用短信登录后，手机 App 和其他工具里的登录会失效；不想让它们掉线，可以改为手动填写已有的登录信息。"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+            </Grid>
+        </Border>
+
+        <!-- 短信登录 -->
+        <Grid Grid.Row="2" RowSpacing="12" Visibility="{x:Bind ViewModel.IsSms, Mode=OneWay}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="MobileBox" PlaceholderText="手机号" MaxLength="11" InputScope="TelephoneNumber" />
+                <Button Grid.Column="1"
+                        MinWidth="112"
+                        Content="{x:Bind ViewModel.SendButtonText, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}"
+                        Click="SendButton_Click" />
+            </Grid>
+
+            <TextBox x:Name="CodeBox" Grid.Row="1" PlaceholderText="短信验证码" MaxLength="6" InputScope="Number" />
+
+            <Button Grid.Row="2"
+                    HorizontalAlignment="Stretch"
+                    Content="登录"
+                    Style="{StaticResource AccentButtonStyle}"
+                    IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                    Click="LoginButton_Click" />
+
+            <WebView2 x:Name="Captcha" Grid.Row="3" Visibility="Collapsed" />
+        </Grid>
+
+        <!-- 手动填写 -->
+        <StackPanel Grid.Row="2" Spacing="12" Visibility="{x:Bind ViewModel.IsManual, Mode=OneWay}">
+            <TextBlock Text="填写在其他地方已登录的 token 和设备码，不会让那边的登录失效。两项要来自同一次登录。"
+                       Style="{StaticResource XiyinCaptionTextStyle}" />
+            <PasswordBox x:Name="TokenBox" Header="token" />
+            <PasswordBox x:Name="DeviceBox" Header="设备码" />
+            <Button HorizontalAlignment="Stretch"
+                    Content="保存"
+                    Style="{StaticResource AccentButtonStyle}"
+                    IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                    Click="SaveButton_Click" />
+        </StackPanel>
+
+        <!-- 状态：普通提示和出错二选一 -->
+        <Grid Grid.Row="3">
+            <TextBlock Text="{x:Bind ViewModel.InfoText, Mode=OneWay}"
+                       Visibility="{x:Bind Has(ViewModel.InfoText), Mode=OneWay}"
+                       Style="{StaticResource XiyinCaptionTextStyle}" />
+            <TextBlock Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
+                       Visibility="{x:Bind Has(ViewModel.ErrorText), Mode=OneWay}"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       IsTextSelectionEnabled="True"
+                       Foreground="{ThemeResource XiyinLostBrush}" />
+        </Grid>
+
+        <HyperlinkButton Grid.Row="4"
+                         Padding="0"
+                         Content="{x:Bind ViewModel.SwitchText, Mode=OneWay}"
+                         IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                         Click="Switch_Click" />
+    </Grid>
+</Window>

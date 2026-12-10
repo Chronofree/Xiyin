@@ -1,0 +1,41 @@
+﻿namespace Xiyin.Core.Storage;
+
+public static class SettingKeys
+{
+    public const string GameDirectory = "game.directory";
+    public const string GameInstallInfo = "game.install_info";
+    public const string LaunchGraphicsApi = "launch.graphics_api";
+    public const string LaunchExtraArguments = "launch.extra_arguments";
+    public const string LaunchBundle = "launch.bundle";
+    public const string LaunchProgram = "launch.program";
+    public const string LaunchCustomProgram = "launch.custom_program";
+    public const string AppearanceTheme = "appearance.theme";
+    public const string AppearanceAccentColor = "appearance.accent_color";
+    public const string AppearanceTextColorDark = "appearance.text_color_dark";
+    public const string AppearanceTextColorLight = "appearance.text_color_light";
+    public const string WallpaperSource = "wallpaper.source";
+    public const string WallpaperCustomPath = "wallpaper.custom_path";
+    public const string WallpaperPlayVideo = "wallpaper.play_video";
+    public const string WallpaperManuallyPaused = "wallpaper.manually_paused";
+    public const string HomeShowInfoCard = "home.show_info_card";
+    public const string WindowCloseAction = "window.close_action";
+    public const string WindowPlacement = "window.placement";
+    public const string GachaLastLink = "gacha.last_link";
+    public const string GachaSelectedPlayer = "gacha.selected_player";
+    public const string GachaShowBeginnerPools = "gacha.show_beginner_pools";
+    public const string GachaSkipFirstFiveStar = "gacha.skip_first_five_star";
+    public const string CommunityAutoSign = "community.auto_sign";
+    public const string CommunitySignLastDone = "community.sign.last_done";
+    public const string CommunitySignReport = "community.sign.report";
+    public const string CommunitySelectedAccount = "community.selected_account";
+    public const string CommunityTowerLastDone = "community.tower.last_done";
+    public const string CommunityTowerReminded = "community.tower.reminded";
+    public const string CommunityBriefingLastDone = "community.briefing.last_done";
+    public const string ResourceLastCheck = "resource.last_check";
+    public const string ResourceSpeedLimit = "resource.speed_limit";
+    public const string ResourceInstall = "resource.install";
+    public const string AppUpdateAutoCheck = "app_update.auto_check";
+    public const string AppUpdateLastCheck = "app_update.last_check";
+    public const string AppUpdateIgnored = "app_update.ignored";
+    public const string AppUpdateNotes = "app_update.notes";
+}

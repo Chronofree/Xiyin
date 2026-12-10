@@ -1,0 +1,112 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Shell.NavIsland"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Xiyin.Controls">
+
+    <UserControl.Resources>
+        <!-- 展开后的页面按钮：图标在上、名称在下，悬停叠一层浅色 -->
+        <Style x:Key="IslandItemStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
+            <Setter Property="Width" Value="48" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="IsTabStop" Value="False" />
+        </Style>
+
+        <!-- 收起时的触发区：透明，只保留键盘焦点框 -->
+        <Style x:Key="PillTriggerStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- 大小固定为展开后的尺寸；底板用圆角矩形裁剪出当前形状 -->
+    <Grid Width="444" Height="140">
+        <Rectangle x:Name="AccentSource" Fill="{ThemeResource XiyinAccentBrush}" Visibility="Collapsed" />
+        <!-- 描边颜色来源：底板的描边跟着变形，画在合成层上 -->
+        <Border x:Name="StrokeSource" BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}" Visibility="Collapsed" />
+
+        <Grid x:Name="Shell"
+              Width="444"
+              Height="140"
+              VerticalAlignment="Top"
+              IsHitTestVisible="False">
+            <!-- 底板：不接收指针，展开时只有卡片内容的范围能悬停和点击 -->
+            <Border x:Name="Plate" Background="{ThemeResource XiyinFloatingBrush}" IsHitTestVisible="False" Loaded="Plate_Loaded" />
+
+            <!-- 收起时：当前页面，有资源任务时右边加进度环 -->
+            <Grid x:Name="Mini"
+                  Height="38"
+                  Padding="16,0"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Top"
+                  IsHitTestVisible="False">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <FontIcon x:Name="MiniIcon" Glyph="&#xE80F;" FontSize="15" />
+                    <TextBlock x:Name="MiniName" Text="主页" FontSize="13" VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                </StackPanel>
+
+                <!-- 间距放在进度上：没有任务时右边不留空，内容居中 -->
+                <StackPanel x:Name="MiniProgress"
+                            Grid.Column="1"
+                            Margin="12,0,0,0"
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed">
+                    <controls:TaskRing x:Name="MiniRing" VerticalAlignment="Center" />
+                    <TextBlock x:Name="MiniPercent" FontSize="12" VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 展开后：资源任务（有任务时）和全部页面 -->
+            <StackPanel x:Name="Full" Padding="8" Spacing="2" VerticalAlignment="Top" Background="Transparent">
+                <Button x:Name="TaskRow"
+                        Padding="10,4"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        CornerRadius="12"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        IsTabStop="False"
+                        Visibility="Collapsed"
+                        Style="{StaticResource XiyinFloatingButtonStyle}">
+                    <StackPanel Spacing="6">
+                        <TextBlock x:Name="TaskLine" FontSize="12" TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <ProgressBar x:Name="TaskBar" Maximum="100" />
+                    </StackPanel>
+                </Button>
+
+                <StackPanel x:Name="ItemsPanel" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 收起时的胶囊：接收悬停、点击和键盘焦点，展开后让给底板 -->
+        <Button x:Name="Pill"
+                Width="112"
+                Height="38"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                CornerRadius="19"
+                Style="{StaticResource PillTriggerStyle}"
+                AutomationProperties.Name="导航" />
+    </Grid>
+</UserControl>

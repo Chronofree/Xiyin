@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Shell.WallpaperView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsHitTestVisible="False">
+
+    <Grid>
+        <Rectangle Fill="{ThemeResource XiyinAccentBrush}" Opacity="0.12" />
+
+        <!-- 视频层：在静态图下面，代码里算位置（铺满居中） -->
+        <Canvas x:Name="VideoHost">
+            <MediaPlayerElement x:Name="VideoLayer"
+                                Stretch="Fill"
+                                AreTransportControlsEnabled="False"
+                                Visibility="Collapsed" />
+        </Canvas>
+
+        <!-- 静态图层：两张交替，换图时交叉淡化；整层淡出时露出视频 -->
+        <Grid x:Name="ImageLayer">
+            <Border x:Name="ImageA" Opacity="0">
+                <Border.Background>
+                    <ImageBrush x:Name="BrushA" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center" />
+                </Border.Background>
+            </Border>
+            <Border x:Name="ImageB" Opacity="0">
+                <Border.Background>
+                    <ImageBrush x:Name="BrushB" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center" />
+                </Border.Background>
+            </Border>
+        </Grid>
+
+        <!-- 其他页面：模糊压暗 -->
+        <Rectangle x:Name="Overlay" Fill="{ThemeResource XiyinWallpaperOverlayBrush}" Opacity="0" />
+
+        <!-- 顶部渐变压暗 -->
+        <Rectangle Height="96" VerticalAlignment="Top" Fill="{ThemeResource XiyinTitleScrimBrush}" />
+    </Grid>
+</UserControl>

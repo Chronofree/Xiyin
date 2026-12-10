@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Xiyin.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="using:Xiyin.Shell"
+    Title="汐音">
+
+    <!-- 两行：上面是标题栏，下面是页面，导航浮在页面上面 -->
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 壁纸层：铺满整个窗口（跨两行），写在最前面所以在最底层 -->
+        <shell:WallpaperView x:Name="Wallpaper" Grid.RowSpan="2" />
+
+        <!-- 自定义标题栏：透明，左上角显示图标和“汐音” -->
+        <TitleBar x:Name="AppTitleBar" Title="汐音">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="Assets/AppIcon.ico" />
+            </TitleBar.IconSource>
+        </TitleBar>
+
+        <Frame x:Name="ContentFrame" Grid.Row="1" IsNavigationStackEnabled="False" FontFamily="{StaticResource XiyinFontFamily}" />
+
+        <!-- 灵动岛导航：标题栏下方居中，平时是一个小胶囊 -->
+        <shell:NavIsland x:Name="Island"
+                         Grid.Row="1"
+                         FontFamily="{StaticResource XiyinFontFamily}"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Top"
+                         Margin="0,4,0,0" />
+        <Image x:Name="ThemeSnapshot"
+               Grid.RowSpan="2"
+               Stretch="Fill"
+               Visibility="Collapsed"
+               IsHitTestVisible="False" />
+    </Grid>
+</Window>

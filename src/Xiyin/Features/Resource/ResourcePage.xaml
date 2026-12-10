@@ -1,0 +1,139 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Xiyin.Features.Resource.ResourcePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    NavigationCacheMode="Required">
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource XiyinPagePadding}" Spacing="16">
+
+            <!-- 工具栏：与灵动岛同一行，左边已安装的包体，右边主要按钮、“⋯”菜单 -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock VerticalAlignment="Center"
+                           Text="{x:Bind ViewModel.BundleText, Mode=OneWay}"
+                           TextTrimming="CharacterEllipsis"
+                           Style="{StaticResource XiyinBodySecondaryStyle}" />
+
+                <Button Grid.Column="1"
+                        MinWidth="96"
+                        Style="{StaticResource XiyinSmallAccentPillButtonStyle}"
+                        Content="{x:Bind ViewModel.PrimaryText, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.PrimaryCommand}" />
+
+                <Button Grid.Column="2"
+                        Style="{StaticResource XiyinRoundIconButtonStyle}"
+                        ToolTipService.ToolTip="更多"
+                        AutomationProperties.Name="更多">
+                    <FontIcon Glyph="&#xE712;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Text="校验并修复…"
+                                            IsEnabled="{x:Bind ViewModel.CanRepair, Mode=OneWay}"
+                                            Click="Repair_Click" />
+                            <MenuFlyoutItem Text="管理包体…"
+                                            IsEnabled="{x:Bind ViewModel.CanRepair, Mode=OneWay}"
+                                            Click="ManageBundles_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="打开游戏目录" Command="{x:Bind ViewModel.OpenGameDirectoryCommand}" />
+                            <MenuFlyoutItem Text="重新读取游戏信息" Command="{x:Bind ViewModel.ReimportGameInfoCommand}" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="卸载游戏…"
+                                            IsEnabled="{x:Bind ViewModel.CanRepair, Mode=OneWay}"
+                                            Click="Uninstall_Click" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+
+            <!-- 提示条：只在需要处理时出现 -->
+            <InfoBar IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+                     Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
+                     Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}"
+                     Message="{x:Bind ViewModel.BannerText, Mode=OneWay}"
+                     CloseButtonClick="Banner_CloseButtonClick" />
+
+            <!-- 状态：直接写在背景上，不用卡片 -->
+            <StackPanel x:Name="StatusPanel" Margin="4,4,0,4" Spacing="4">
+                <TextBlock Text="{x:Bind ViewModel.StatusTitle, Mode=OneWay}"
+                           TextWrapping="Wrap"
+                           Style="{StaticResource XiyinStatValueStyle}"
+                           AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{x:Bind ViewModel.StatusSummary, Mode=OneWay}"
+                           FontSize="14"
+                           TextWrapping="Wrap"
+                           Foreground="{ThemeResource XiyinTextSecondaryBrush}"
+                           AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Margin="0,2,0,0"
+                           TextTrimming="CharacterEllipsis"
+                           Style="{StaticResource XiyinStatNoteStyle}">
+                    <Run Text="{x:Bind ViewModel.LocationText, Mode=OneWay}" />
+                    <Run Text="{x:Bind Separated(ViewModel.CheckedText), Mode=OneWay}" />
+                </TextBlock>
+
+                <!-- 没找到游戏时 -->
+                <StackPanel Margin="0,10,0,0"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            Visibility="{x:Bind ViewModel.ShowGameChoices, Mode=OneWay}">
+                    <Button Style="{StaticResource XiyinSmallAccentPillButtonStyle}"
+                            Content="安装游戏…"
+                            Click="Install_Click" />
+                    <Button Style="{StaticResource XiyinSmallCardPillButtonStyle}"
+                            Content="选择已安装的游戏…"
+                            Command="{x:Bind ViewModel.ChooseInstalledGameCommand}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 任务：进行中才显示 -->
+            <Border x:Name="TaskCard"
+                    Style="{StaticResource XiyinSurfaceCardStyle}"
+                    Visibility="{x:Bind ViewModel.HasTask, Mode=OneWay}">
+                <StackPanel Spacing="10">
+                    <Grid>
+                        <TextBlock Text="{x:Bind ViewModel.TaskTitle, Mode=OneWay}"
+                                   Style="{StaticResource XiyinSectionTitleStyle}" />
+                        <TextBlock HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="20"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource XiyinTextPrimaryBrush}"
+                                   Text="{x:Bind PercentText(ViewModel.TaskPercent), Mode=OneWay}" />
+                    </Grid>
+
+                    <ProgressBar Value="{x:Bind ViewModel.TaskPercent, Mode=OneWay}"
+                                 Maximum="100"
+                                 ShowPaused="{x:Bind ViewModel.IsTaskPaused, Mode=OneWay}"
+                                 ShowError="{x:Bind ViewModel.IsTaskFailed, Mode=OneWay}" />
+
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock VerticalAlignment="Center"
+                                   Text="{x:Bind ViewModel.TaskDetail, Mode=OneWay}"
+                                   IsTextSelectionEnabled="{x:Bind ViewModel.IsTaskFailed, Mode=OneWay}"
+                                   Style="{StaticResource XiyinBodySecondaryStyle}" />
+                        <Button Grid.Column="1"
+                                Style="{StaticResource XiyinSmallCardPillButtonStyle}"
+                                Content="{x:Bind ViewModel.PauseResumeText, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.PauseOrResumeCommand}" />
+                        <Button Grid.Column="2"
+                                Style="{StaticResource XiyinSmallCardPillButtonStyle}"
+                                Content="取消"
+                                Click="Cancel_Click" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

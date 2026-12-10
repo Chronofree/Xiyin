@@ -1,0 +1,151 @@
+﻿using System.Text;
+using System.Text.Json;
+using Xiyin.Core.Storage;
+
+namespace Xiyin.Core.Game;
+
+public sealed record GameInstallInfo(string Directory, IReadOnlyList<ResourceBundle> Bundles, DateTimeOffset ImportedAt)
+{
+    public string? VersionOf(string? preferredBundle) =>
+        ResourceBundles.ChooseDefault(Bundles, preferredBundle)?.Version;
+}
+
+public interface IGameInstallStore
+{
+    GameInstallInfo? Get();
+
+    GameInstallInfo? Reimport();
+}
+
+public sealed class GameInstallStore(
+    IGameLocator locator,
+    ISettingStore settings,
+    IResourceBundleReader reader) : IGameInstallStore
+{
+    private GameInstallInfo? _cached;
+
+    public GameInstallInfo? Get()
+    {
+        var directory = locator.Locate();
+        if (directory is null)
+        {
+            return null;
+        }
+
+        _cached ??= GameInstallInfoJson.Parse(settings.Get(SettingKeys.GameInstallInfo));
+        if (_cached is not null && SameDirectory(_cached.Directory, directory))
+        {
+            return _cached;
+        }
+
+        return Import(directory);
+    }
+
+    public GameInstallInfo? Reimport()
+    {
+        var directory = locator.Locate();
+        return directory is null ? null : Import(directory);
+    }
+
+    private GameInstallInfo Import(string directory)
+    {
+        var info = new GameInstallInfo(directory, reader.Read(directory), DateTimeOffset.Now);
+
+        if (info.Bundles.Count > 0)
+        {
+            settings.Set(SettingKeys.GameInstallInfo, GameInstallInfoJson.Write(info));
+            _cached = info;
+        }
+        else if (_cached is null || !SameDirectory(_cached.Directory, directory))
+        {
+            _cached = info;
+        }
+
+        return info;
+    }
+
+    private static bool SameDirectory(string a, string b) =>
+        string.Equals(a.TrimEnd('\\', '/'), b.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>安装信息与 JSON 文本互转。</summary>
+public static class GameInstallInfoJson
+{
+    public static string Write(GameInstallInfo info)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("directory", info.Directory);
+            writer.WriteString("importedAt", info.ImportedAt);
+            writer.WriteStartArray("bundles");
+            foreach (var bundle in info.Bundles)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("name", bundle.Name);
+                writer.WriteString("launchValue", bundle.LaunchValue);
+                if (bundle.Version is not null)
+                {
+                    writer.WriteString("version", bundle.Version);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    public static GameInstallInfo? Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || StringOf(root, "directory") is not { } directory
+                || !root.TryGetProperty("bundles", out var array)
+                || array.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var bundles = new List<ResourceBundle>();
+            foreach (var item in array.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object
+                    && StringOf(item, "name") is { } name
+                    && StringOf(item, "launchValue") is { } launchValue)
+                {
+                    bundles.Add(new ResourceBundle(name, launchValue, StringOf(item, "version")));
+                }
+            }
+
+            var importedAt = root.TryGetProperty("importedAt", out var time)
+                             && time.ValueKind == JsonValueKind.String
+                             && time.TryGetDateTimeOffset(out var parsed)
+                ? parsed
+                : DateTimeOffset.MinValue;
+
+            return new GameInstallInfo(directory, bundles, importedAt);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? StringOf(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+}

@@ -1,0 +1,302 @@
+﻿using System.Diagnostics;
+using Windows.Graphics.Imaging;
+using Windows.Media.Editing;
+using Windows.Storage;
+using Xiyin.Core.Storage;
+using Xiyin.Core.Theming;
+using Xiyin.Core.Wallpaper;
+
+namespace Xiyin.Services;
+
+/// <summary>
+/// 壁纸服务：决定显示哪张静态图、播放哪个视频；下载官方当期壁纸，取自选视频的第一帧。
+/// 显示规则在 Core 的 WallpaperSelector 里（design.md 第 7 节），这里只负责准备文件、发出事件
+/// </summary>
+public sealed class WallpaperService(
+    IWallpaperSettings settings,
+    IOfficialWallpaperSource official,
+    WallpaperCache cache,
+    DataPaths paths)
+{
+    private const uint AccentSampleWidth = 64;
+
+    private int _version;
+
+    public event EventHandler<string?>? ImageChanged;
+
+    public event EventHandler<string?>? VideoChanged;
+
+    public event EventHandler<RgbColor?>? AccentChanged;
+
+    public string? CurrentImagePath { get; private set; }
+
+    public string? CurrentVideoPath { get; private set; }
+
+    public RgbColor? CurrentAccent { get; private set; }
+
+    public event EventHandler? ManualPauseChanged;
+
+    public bool IsManuallyPaused => settings.Get().ManuallyPaused;
+
+    public void SetManuallyPaused(bool paused)
+    {
+        var options = settings.Get();
+        if (options.ManuallyPaused == paused)
+        {
+            return;
+        }
+
+        settings.Save(options with { ManuallyPaused = paused });
+        ManualPauseChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task RefreshAsync()
+    {
+        var version = ++_version;
+        var options = settings.Get();
+
+        var officialImage = FindCachedOfficial(WallpaperFormats.IsImage);
+        var officialVideo = FindCachedOfficial(WallpaperFormats.IsVideo);
+        var customVideo = UsableCustomVideo(options);
+        var customFrame = customVideo is null ? null : ExistingCustomFrame(customVideo);
+
+        Show(options, officialImage, officialVideo, customFrame);
+
+        if (customVideo is not null && customFrame is null)
+        {
+            customFrame = await ExtractCustomFrameAsync(customVideo);
+            if (version != _version)
+            {
+                return;
+            }
+
+            Show(options, officialImage, officialVideo, customFrame);
+        }
+
+        if (options.Source == WallpaperSource.Custom && IsUsableCustomFile(options.CustomPath))
+        {
+            return;
+        }
+
+        var current = await official.GetCurrentAsync();
+        if (version != _version || current?.ImageUrl is not { } imageUrl)
+        {
+            return;
+        }
+
+        var image = await cache.GetOrDownloadAsync(imageUrl);
+        if (version != _version || image is null)
+        {
+            return;
+        }
+
+        // 换期后只保留当期的两个文件。
+        cache.DeleteAllExcept(new[] { current.ImageUrl, current.VideoUrl }.OfType<string>().ToArray());
+
+        var video = current.VideoUrl is { } videoUrl ? cache.TryGetCached(videoUrl) : null;
+        Show(options, image, video, customFrame: null);
+
+        if (video is null && options.PlayVideo && current.VideoUrl is { } url)
+        {
+            Debug.WriteLine("[汐音·壁纸] 开始下载视频");
+            var watch = Stopwatch.StartNew();
+
+            video = await cache.GetOrDownloadAsync(url);
+            if (version != _version)
+            {
+                return;
+            }
+
+            if (video is null)
+            {
+                Debug.WriteLine($"[汐音·壁纸] 视频下载失败，用时 {watch.ElapsedMilliseconds} 毫秒，暂时只显示第一帧");
+                return;
+            }
+
+            Debug.WriteLine($"[汐音·壁纸] 视频已下载，{new FileInfo(video).Length / 1024 / 1024.0:0.0} MB，用时 {watch.ElapsedMilliseconds} 毫秒");
+            Show(options, image, video, customFrame: null);
+        }
+    }
+
+    /// <summary>自选文件能用：文件存在，而且是支持的图片或视频</summary>
+    public static bool IsUsableCustomFile(string? path) =>
+        path is not null
+        && File.Exists(path)
+        && (WallpaperFormats.IsImage(path) || WallpaperFormats.IsVideo(path));
+
+    // ===== 显示 =====
+
+    private void Show(WallpaperOptions options, string? officialImage, string? officialVideo, string? customFrame)
+    {
+        var display = WallpaperSelector.Select(options, officialImage, officialVideo, customFrame, File.Exists);
+        SetImage(display.ImagePath);
+        SetVideo(display.VideoPath);
+    }
+
+    private void SetImage(string? path)
+    {
+        if (path == CurrentImagePath)
+        {
+            return;
+        }
+
+        CurrentImagePath = path;
+        ImageChanged?.Invoke(this, path);
+
+        _ = UpdateAccentAsync(path);
+    }
+
+    private void SetVideo(string? path)
+    {
+        if (path == CurrentVideoPath)
+        {
+            return;
+        }
+
+        CurrentVideoPath = path;
+        Debug.WriteLine($"[汐音·壁纸] 视频：{(path is null ? "不播放" : Path.GetFileName(path))}");
+        VideoChanged?.Invoke(this, path);
+    }
+
+    // ===== 自选视频的第一帧 =====
+
+    private static string? UsableCustomVideo(WallpaperOptions options) =>
+        options.Source == WallpaperSource.Custom
+        && options.CustomPath is { } path
+        && File.Exists(path)
+        && WallpaperFormats.IsVideo(path)
+            ? path
+            : null;
+
+    private string FramePathFor(string videoPath)
+    {
+        var info = new FileInfo(videoPath);
+        return VideoFrameCache.PathFor(paths.VideoFrameCacheDirectory, videoPath, info.LastWriteTimeUtc, info.Length);
+    }
+
+    private string? ExistingCustomFrame(string videoPath)
+    {
+        var framePath = FramePathFor(videoPath);
+        return File.Exists(framePath) ? framePath : null;
+    }
+
+    private async Task<string?> ExtractCustomFrameAsync(string videoPath)
+    {
+        var framePath = FramePathFor(videoPath);
+        var temp = framePath + ".tmp";
+
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(videoPath);
+            var clip = await MediaClip.CreateFromFileAsync(file);
+            var composition = new MediaComposition();
+            composition.Clips.Add(clip);
+
+            var size = clip.GetVideoEncodingProperties();
+            using var frame = await composition.GetThumbnailAsync(
+                TimeSpan.Zero, (int)size.Width, (int)size.Height, VideoFramePrecision.NearestFrame);
+
+            Directory.CreateDirectory(paths.VideoFrameCacheDirectory);
+            await using (var output = File.Create(temp))
+            {
+                await frame.AsStreamForRead().CopyToAsync(output);
+            }
+
+            File.Move(temp, framePath, overwrite: true);
+
+            // 只保留当前自选视频的第一帧
+            VideoFrameCache.DeleteAllExcept(paths.VideoFrameCacheDirectory, framePath);
+
+            Debug.WriteLine($"[汐音·壁纸] 自选视频第一帧已取出：{Path.GetFileName(videoPath)}");
+            return framePath;
+        }
+        catch (Exception ex)
+        {
+            // 视频损坏、格式不支持、缺少解码器
+            Debug.WriteLine($"[汐音·壁纸] 取自选视频第一帧失败：{ex.Message}");
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+
+            }
+
+            return null;
+        }
+    }
+
+    // ===== 取色 =====
+
+    private async Task UpdateAccentAsync(string? path)
+    {
+        var accent = path is null ? null : await ExtractAccentAsync(path);
+
+        if (path != CurrentImagePath || accent == CurrentAccent)
+        {
+            return;
+        }
+
+        CurrentAccent = accent;
+        AccentChanged?.Invoke(this, accent);
+    }
+
+    private static async Task<RgbColor?> ExtractAccentAsync(string path)
+    {
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            using var stream = await file.OpenReadAsync();
+            var decoder = await BitmapDecoder.CreateAsync(stream);
+
+            if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0)
+            {
+                return null;
+            }
+
+            // 按原图比例算缩小后的高度
+            var width = Math.Min(AccentSampleWidth, decoder.PixelWidth);
+            var height = (uint)Math.Max(1, Math.Round((double)decoder.PixelHeight * width / decoder.PixelWidth));
+
+            var transform = new BitmapTransform
+            {
+                ScaledWidth = width,
+                ScaledHeight = height,
+                InterpolationMode = BitmapInterpolationMode.Fant,
+            };
+
+            var pixelData = await decoder.GetPixelDataAsync(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Straight,
+                transform,
+                ExifOrientationMode.IgnoreExifOrientation,
+                ColorManagementMode.DoNotColorManage);
+
+            var accent = AccentExtractor.Extract(pixelData.DetachPixelData());
+            Debug.WriteLine($"[汐音·壁纸] 取色 {accent?.ToHex() ?? "无（整张图偏灰）"}：{Path.GetFileName(path)}");
+            return accent;
+        }
+        catch (Exception ex)
+        {
+            // 文件被删、被占用、格式不支持
+            Debug.WriteLine($"[汐音·壁纸] 取色失败：{ex.Message}");
+            return null;
+        }
+    }
+
+
+    private string? FindCachedOfficial(Func<string, bool> isKind)
+    {
+        var directory = paths.WallpaperCacheDirectory;
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        return Directory.GetFiles(directory)
+            .Where(isKind)
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+    }
+}

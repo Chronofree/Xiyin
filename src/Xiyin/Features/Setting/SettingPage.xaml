@@ -1,0 +1,439 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Xiyin.Features.Setting.SettingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Xiyin.Features.Setting"
+    xmlns:controls="using:Xiyin.Controls"
+    NavigationCacheMode="Required">
+
+    <Page.Resources>
+        <Style x:Key="CardStyle" TargetType="Border" BasedOn="{StaticResource XiyinSurfaceCardStyle}">
+            <Setter Property="Padding" Value="16" />
+        </Style>
+
+        <Style TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
+        </Style>
+        <!-- 分组标题：16 号半粗体（14 号中文粗体笔画会挤在一起） -->
+        <Style x:Key="SectionHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinSectionTitleStyle}">
+            <Setter Property="Margin" Value="0,16,0,4" />
+        </Style>
+        <Style x:Key="CardCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinLabelStyle}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <!-- 对比度偏低的提醒 -->
+        <Style x:Key="WarningCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CardCaptionStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+        </Style>
+    </Page.Resources>
+
+    <!-- 内容从灵动岛下方开始（第一个分组标题自带上边距 16） -->
+    <ScrollViewer>
+        <!-- 上边距 40：第一个分组标题自带 16，合起来和没有工具栏的页面一样从 56 开始 -->
+        <StackPanel x:Name="SettingsPanel" Padding="36,40,36,24" Spacing="8">
+
+            <InfoBar IsOpen="{x:Bind ViewModel.IsMessageOpen, Mode=TwoWay}"
+                     Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}"
+                     Title="{x:Bind ViewModel.MessageTitle, Mode=OneWay}"
+                     Message="{x:Bind ViewModel.MessageText, Mode=OneWay}" />
+
+            <TextBlock Text="外观" Style="{StaticResource SectionHeaderStyle}" />
+
+            <!-- 主题 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="主题" VerticalAlignment="Center" />
+                    <!-- 深浅主题有自己的截图过渡：底块先滑到位再换主题，见 Theme_Selected -->
+                    <controls:SegmentedChoice Options="跟随系统,浅色,深色" Grid.Column="1" VerticalAlignment="Center"
+                                  SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=OneWay}"
+                                  Selected="Theme_Selected" />
+                </Grid>
+            </Border>
+
+            <!-- 壁纸 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="壁纸" />
+                        <TextBlock Text="{x:Bind ViewModel.WallpaperDescription, Mode=OneWay}" Style="{StaticResource CardCaptionStyle}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   Visibility="{x:Bind ViewModel.HasWallpaperDescription, Mode=OneWay}"
+                                   ToolTipService.ToolTip="{x:Bind ViewModel.WallpaperToolTip, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <controls:SegmentedChoice Options="默认,自定义" VerticalAlignment="Center"
+                                      SelectedIndex="{x:Bind ViewModel.WallpaperSourceIndex, Mode=TwoWay}" />
+                        <!-- 选好文件自动切到“自定义” -->
+                        <Button Content="选择文件…" VerticalAlignment="Center"
+                                Command="{x:Bind ViewModel.PickWallpaperFileCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 播放视频壁纸 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="播放视频壁纸" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                  OnContent="开" OffContent="关"
+                                    IsOn="{x:Bind ViewModel.PlayVideo, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <!-- 主页显示信息卡 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="主页显示信息卡" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                  OnContent="开" OffContent="关"
+                                  IsOn="{x:Bind ViewModel.ShowInfoCard, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <!-- 主题色 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Border Width="14" Height="14" CornerRadius="7" VerticalAlignment="Center"
+                                Background="{ThemeResource XiyinAccentBrush}" />
+                        <TextBlock Text="主题色" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <controls:SegmentedChoice Options="跟随壁纸"
+                                                  SelectedIndex="{x:Bind local:SettingPage.IndexWhen(ViewModel.IsAccentFollow), Mode=OneWay}"
+                                                  Selected="FollowAccent_Selected" />
+                        <local:ColorSwatch Hex="#2BA6B5" Label="潮青" Gradient="True" Command="{x:Bind ViewModel.SetAccentCommand}"
+                                           Current="{x:Bind ViewModel.AccentHex, Mode=OneWay}" />
+                        <local:ColorSwatch Hex="#E07A5F" Label="珊瑚" Gradient="True" Command="{x:Bind ViewModel.SetAccentCommand}"
+                                           Current="{x:Bind ViewModel.AccentHex, Mode=OneWay}" />
+                        <local:ColorSwatch Hex="#8B7BE0" Label="紫藤" Gradient="True" Command="{x:Bind ViewModel.SetAccentCommand}"
+                                           Current="{x:Bind ViewModel.AccentHex, Mode=OneWay}" />
+                        <local:ColorSwatch Hex="#5FA36A" Label="苔绿" Gradient="True" Command="{x:Bind ViewModel.SetAccentCommand}"
+                                           Current="{x:Bind ViewModel.AccentHex, Mode=OneWay}" />
+                        <local:ColorSwatch Label="自定义颜色"
+                                           Gradient="True"
+                                           Hex="{x:Bind ViewModel.AccentHex, Mode=OneWay}"
+                                           Current="{x:Bind ViewModel.AccentHex, Mode=OneWay}"
+                                           Visibility="{x:Bind ViewModel.IsAccentCustom, Mode=OneWay}" />
+                        <Button Content="自定义…">
+                            <Button.Flyout>
+                                <Flyout x:Name="AccentFlyout" Opening="AccentFlyout_Opening">
+                                    <StackPanel Spacing="12">
+                                        <ColorPicker x:Name="AccentPicker" IsAlphaEnabled="False" IsMoreButtonVisible="False" />
+                                        <Button Content="使用这个颜色" Style="{StaticResource AccentButtonStyle}"
+                                                HorizontalAlignment="Right" Click="ApplyCustomAccent_Click" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 字体颜色 · 深色主题 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="字体颜色 · 深色主题" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.TextDarkWarning, Mode=OneWay}" Style="{StaticResource WarningCaptionStyle}"
+                                   Visibility="{x:Bind ViewModel.HasTextDarkWarning, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <controls:SegmentedChoice Options="自动"
+                                                  SelectedIndex="{x:Bind local:SettingPage.IndexWhen(ViewModel.IsTextDarkAuto), Mode=OneWay}"
+                                                  Selected="AutoTextDark_Selected" />
+                        <local:ColorSwatch Hex="#FFFFFF" Label="白" Command="{x:Bind ViewModel.SetTextDarkCommand}"
+                                           Current="{x:Bind ViewModel.TextDarkHex, Mode=OneWay}" />
+                        <local:ColorSwatch Hex="#F3EBDD" Label="暖白" Command="{x:Bind ViewModel.SetTextDarkCommand}"
+                                           Current="{x:Bind ViewModel.TextDarkHex, Mode=OneWay}" />
+                        <local:ColorSwatch Hex="#E3EEF5" Label="冷白" Command="{x:Bind ViewModel.SetTextDarkCommand}"
+                                           Current="{x:Bind ViewModel.TextDarkHex, Mode=OneWay}" />
+                        <local:ColorSwatch Label="自定义颜色"
+                                           Hex="{x:Bind ViewModel.TextDarkHex, Mode=OneWay}"
+                                           Current="{x:Bind ViewModel.TextDarkHex, Mode=OneWay}"
+                                           Visibility="{x:Bind ViewModel.IsTextDarkCustom, Mode=OneWay}" />
+                        <Button Content="自定义…">
+                            <Button.Flyout>
+                                <Flyout x:Name="TextDarkFlyout" Opening="TextDarkFlyout_Opening">
+                                    <StackPanel Spacing="12">
+                                        <ColorPicker x:Name="TextDarkPicker" IsAlphaEnabled="False" IsMoreButtonVisible="False" />
+                                        <Button Content="使用这个颜色" Style="{StaticResource AccentButtonStyle}"
+                                                HorizontalAlignment="Right" Click="ApplyCustomTextDark_Click" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 字体颜色 · 浅色主题 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="字体颜色 · 浅色主题" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.TextLightWarning, Mode=OneWay}" Style="{StaticResource WarningCaptionStyle}"
+                                   Visibility="{x:Bind ViewModel.HasTextLightWarning, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <controls:SegmentedChoice Options="自动"
+                                                  SelectedIndex="{x:Bind local:SettingPage.IndexWhen(ViewModel.IsTextLightAuto), Mode=OneWay}"
+                                                  Selected="AutoTextLight_Selected" />
+                        <local:ColorSwatch Hex="#1B1B1B" Label="近黑" Command="{x:Bind ViewModel.SetTextLightCommand}"
+                                           Current="{x:Bind ViewModel.TextLightHex, Mode=OneWay}" />
+                        <local:ColorSwatch Hex="#1E2A38" Label="墨蓝" Command="{x:Bind ViewModel.SetTextLightCommand}"
+                                           Current="{x:Bind ViewModel.TextLightHex, Mode=OneWay}" />
+                        <local:ColorSwatch Hex="#3A2A1E" Label="深棕" Command="{x:Bind ViewModel.SetTextLightCommand}"
+                                           Current="{x:Bind ViewModel.TextLightHex, Mode=OneWay}" />
+                        <local:ColorSwatch Label="自定义颜色"
+                                           Hex="{x:Bind ViewModel.TextLightHex, Mode=OneWay}"
+                                           Current="{x:Bind ViewModel.TextLightHex, Mode=OneWay}"
+                                           Visibility="{x:Bind ViewModel.IsTextLightCustom, Mode=OneWay}" />
+                        <Button Content="自定义…">
+                            <Button.Flyout>
+                                <Flyout x:Name="TextLightFlyout" Opening="TextLightFlyout_Opening">
+                                    <StackPanel Spacing="12">
+                                        <ColorPicker x:Name="TextLightPicker" IsAlphaEnabled="False" IsMoreButtonVisible="False" />
+                                        <Button Content="使用这个颜色" Style="{StaticResource AccentButtonStyle}"
+                                                HorizontalAlignment="Right" Click="ApplyCustomTextLight_Click" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 恢复默认颜色 -->
+            <HyperlinkButton HorizontalAlignment="Right" Margin="0,0,4,0"
+                             Content="恢复默认颜色" Command="{x:Bind ViewModel.ResetColorsCommand}" />
+
+            <TextBlock Text="窗口" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="关闭窗口时" VerticalAlignment="Center" />
+                    <controls:SegmentedChoice Options="后台继续运行,退出汐音" Grid.Column="1" VerticalAlignment="Center"
+                                  SelectedIndex="{x:Bind ViewModel.CloseActionIndex, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <TextBlock Text="社区" Style="{StaticResource SectionHeaderStyle}" />
+
+            <!-- 自动签到 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="自动签到" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                  OnContent="开" OffContent="关"
+                                  IsOn="{x:Bind ViewModel.AutoSign, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <TextBlock Text="游戏" Style="{StaticResource SectionHeaderStyle}" />
+
+            <!-- 游戏目录 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="游戏目录" />
+                        <TextBlock Text="{x:Bind ViewModel.GameDirectoryText, Mode=OneWay}" Style="{StaticResource CardCaptionStyle}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="更改" VerticalAlignment="Center"
+                            Command="{x:Bind ViewModel.ChangeGameDirectoryCommand}" />
+                </Grid>
+            </Border>
+
+            <!-- 资源包体 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="资源包体" />
+                        <TextBlock Text="{x:Bind ViewModel.BundleHint, Mode=OneWay}" Style="{StaticResource CardCaptionStyle}" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" MinWidth="200" VerticalAlignment="Center"
+                              ItemsSource="{x:Bind ViewModel.BundleLabels, Mode=OneWay}"
+                              SelectedIndex="{x:Bind ViewModel.SelectedBundleIndex, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <TextBlock Text="下载" Style="{StaticResource SectionHeaderStyle}" />
+
+            <!-- 下载限速 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="限制下载速度" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <NumberBox Width="120"
+                                   Minimum="0.1"
+                                   Maximum="1000"
+                                   SmallChange="1"
+                                   LargeChange="10"
+                                   SpinButtonPlacementMode="Compact"
+                                   AutomationProperties.Name="每秒最多下载多少 MB"
+                                   IsEnabled="{x:Bind ViewModel.LimitSpeed, Mode=OneWay}"
+                                   Value="{x:Bind ViewModel.SpeedLimitMb, Mode=TwoWay}" />
+                        <TextBlock Text="MB/s" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" VerticalAlignment="Center"
+                                  OnContent="开" OffContent="关"
+                                  IsOn="{x:Bind ViewModel.LimitSpeed, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <TextBlock Text="高级启动" Style="{StaticResource SectionHeaderStyle}" />
+
+            <!-- 游戏启动程序 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="游戏启动程序" />
+                        <TextBlock Text="{x:Bind ViewModel.ProgramDescription, Mode=OneWay}" Style="{StaticResource CardCaptionStyle}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   ToolTipService.ToolTip="{x:Bind ViewModel.ProgramToolTip, Mode=OneWay}" />
+                        <TextBlock Text="使用第三方程序启动可能违反游戏规则，风险自负"
+                                   Style="{StaticResource CardCaptionStyle}"
+                                   Visibility="{x:Bind ViewModel.IsCustomProgram, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <controls:SegmentedChoice Options="默认,自定义" VerticalAlignment="Center"
+                                      SelectedIndex="{x:Bind ViewModel.ProgramIndex, Mode=TwoWay}" />
+                        <Button Content="选择程序…" VerticalAlignment="Center"
+                                Command="{x:Bind ViewModel.PickProgramCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 图形接口 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="图形接口" VerticalAlignment="Center" />
+                    <controls:SegmentedChoice Options="DX12,DX11" Grid.Column="1" VerticalAlignment="Center"
+                                  SelectedIndex="{x:Bind ViewModel.GraphicsIndex, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <!-- 自定义启动参数 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="自定义启动参数" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" Width="320" VerticalAlignment="Center"
+                             PlaceholderText="例如：-krqlv=uhd"
+                             Text="{x:Bind ViewModel.ExtraArguments, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                </Grid>
+            </Border>
+
+            <TextBlock Text="应用文件" Style="{StaticResource SectionHeaderStyle}" />
+
+            <!-- 自动检查更新 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="自动检查更新" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                  OnContent="开" OffContent="关"
+                                  IsOn="{x:Bind ViewModel.AutoCheckUpdate, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <!-- 数据文件夹 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="数据文件夹" />
+                        <TextBlock Text="{x:Bind ViewModel.DataDirectory}" Style="{StaticResource CardCaptionStyle}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   ToolTipService.ToolTip="{x:Bind ViewModel.DataDirectory}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="打开" VerticalAlignment="Center"
+                            Command="{x:Bind ViewModel.OpenDataDirectoryCommand}" />
+                </Grid>
+            </Border>
+
+            <!-- 缓存 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="缓存" />
+                        <TextBlock Text="{x:Bind ViewModel.CacheDescription, Mode=OneWay}" Style="{StaticResource CardCaptionStyle}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="清除" VerticalAlignment="Center"
+                            Command="{x:Bind ViewModel.ClearCacheCommand}" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -1,0 +1,202 @@
+﻿using Xiyin.Core.Game;
+
+namespace Xiyin.Core.Resource;
+
+// 主页“开始游戏”左边的胶囊按钮
+public enum HomeResourceButton
+{
+    Hidden,
+    Predownload,
+    Predownloading,
+    Predownloaded,
+}
+
+// “开始游戏”按钮做什么
+public enum HomeStartMode
+{
+    Launch,
+    Update,
+    ResumeUpdate,
+}
+
+// Progress：0–1；PredownloadStatus：有预下载任务时它的状态，点按钮按它暂停或继续
+public sealed record HomeResourceView(
+    HomeResourceButton Button,
+    string ButtonText,
+    string ButtonToolTip,
+    double Progress,
+    HomeStartMode StartMode,
+    string StartText,
+    string StartToolTip,
+    ResourceTaskStatus? PredownloadStatus = null);
+
+// FreeBytes 读不到时为 null；Connected：后台进程连着
+public sealed record ResourceEnvironment(long? FreeBytes, bool GameRunning, bool LauncherRunning, bool Connected);
+
+public enum HomeResourceStep
+{
+    Launch,
+    Start,
+    Pause,
+    Resume,
+    OpenPage,
+    Notify,
+}
+
+public sealed record HomeResourceDecision(
+    HomeResourceStep Step,
+    ResourceOperation Operation = ResourceOperation.Update,
+    string? TargetVersion = null,
+    Notice? Notice = null);
+
+// 需要的空间：预下载只算下载量；预下载过或更新中断的不再算下载量
+public static class ResourceSpace
+{
+    public static long Needed(ResourceCheckResult check, ResourceStaging staging) =>
+        check.State == ResourceCheckState.PredownloadAvailable ? check.DownloadBytes
+        : staging.Predownloaded || staging.Interrupted ? check.RequiredBytes - check.DownloadBytes
+        : check.RequiredBytes;
+
+    // 读不到剩余空间时不拦
+    public static bool Enough(ResourceCheckResult? check, ResourceStaging staging, long? freeBytes) =>
+        check is null || freeBytes is not { } free || free >= Needed(check, staging);
+}
+
+public static class HomeResourcePlanner
+{
+    public const string LaunchText = "开始游戏";
+    public const string UpdateText = "更新游戏";
+    public const string ResumeText = "继续更新";
+
+    public static readonly Notice BackgroundMissing = new(NoticeKind.Warning, "后台进程没有运行", "资源任务由后台进程执行，请稍后再试。");
+    public static readonly Notice GameRunning = new(NoticeKind.Info, "游戏运行中", "退出游戏后再更新。");
+    public static readonly Notice LauncherRunning = new(NoticeKind.Warning, "官方启动器正在运行", "请先关闭官方启动器再更新。");
+
+    public static HomeResourceView Plan(ResourceCheckResult? check, ResourceProgress? task, ResourceStaging staging, long? freeBytes)
+    {
+        var (mode, startText, startTip) = PlanStart(check, task, staging);
+        var (button, text, tip, progress) = PlanButton(check, task, staging, freeBytes);
+        var status = task is { Operation: ResourceOperation.Predownload } pre ? pre.Status : (ResourceTaskStatus?)null;
+        return new HomeResourceView(button, text, tip, progress, mode, startText, startTip, status);
+    }
+
+    // 点胶囊按钮：预下载直接开始，进行中暂停，暂停或出错时继续；已预下载去资源管理页
+    public static HomeResourceDecision OnButton(
+        HomeResourceView view, ResourceCheckResult? check, ResourceStaging staging, ResourceEnvironment environment)
+    {
+        if (view.Button is not (HomeResourceButton.Predownload or HomeResourceButton.Predownloading))
+        {
+            return new HomeResourceDecision(HomeResourceStep.OpenPage);
+        }
+
+        if (!environment.Connected)
+        {
+            return Notify(BackgroundMissing);
+        }
+
+        if (view.Button == HomeResourceButton.Predownloading)
+        {
+            return new HomeResourceDecision(view.PredownloadStatus == ResourceTaskStatus.Running
+                ? HomeResourceStep.Pause
+                : HomeResourceStep.Resume);
+        }
+
+        return ResourceSpace.Enough(check, staging, environment.FreeBytes)
+            ? new HomeResourceDecision(HomeResourceStep.Start, ResourceOperation.Predownload, check?.TargetVersion)
+            : new HomeResourceDecision(HomeResourceStep.OpenPage);
+    }
+
+    // 点“开始游戏 / 更新游戏 / 继续更新”
+    public static HomeResourceDecision OnStart(
+        HomeResourceView view, ResourceCheckResult? check, ResourceStaging staging, ResourceEnvironment environment)
+    {
+        if (view.StartMode == HomeStartMode.Launch)
+        {
+            return new HomeResourceDecision(HomeResourceStep.Launch);
+        }
+
+        if (!environment.Connected)
+        {
+            return Notify(BackgroundMissing);
+        }
+
+        if (environment.GameRunning)
+        {
+            return Notify(GameRunning);
+        }
+
+        if (environment.LauncherRunning)
+        {
+            return Notify(LauncherRunning);
+        }
+
+        if (view.StartMode == HomeStartMode.ResumeUpdate)
+        {
+            return new HomeResourceDecision(HomeResourceStep.Resume);
+        }
+
+        return ResourceSpace.Enough(check, staging, environment.FreeBytes)
+            ? new HomeResourceDecision(HomeResourceStep.Start, ResourceOperation.Update, check?.TargetVersion)
+            : new HomeResourceDecision(HomeResourceStep.OpenPage);
+    }
+
+    private static (HomeStartMode, string, string) PlanStart(ResourceCheckResult? check, ResourceProgress? task, ResourceStaging staging)
+    {
+        if (task is { Operation: ResourceOperation.Update, Status: ResourceTaskStatus.Paused or ResourceTaskStatus.Failed })
+        {
+            return (HomeStartMode.ResumeUpdate, ResumeText, "上次更新没有完成，继续更新可以补齐");
+        }
+
+        if (check is not { State: ResourceCheckState.UpdateAvailable })
+        {
+            return (HomeStartMode.Launch, LaunchText, "");
+        }
+
+        var tip = staging.Interrupted
+            ? "上次更新没有完成，继续更新可以补齐"
+            : staging.Predownloaded
+                ? $"{check.TargetVersion} 已预下载，从合成开始"
+                : $"{check.LocalVersion} → {check.TargetVersion} · 需下载约 {ResourceText.Size(check.DownloadBytes)}";
+        return (HomeStartMode.Update, staging.Interrupted ? ResumeText : UpdateText, tip);
+    }
+
+    private static (HomeResourceButton, string, string, double) PlanButton(
+        ResourceCheckResult? check, ResourceProgress? task, ResourceStaging staging, long? freeBytes)
+    {
+        if (task is { Operation: ResourceOperation.Predownload } pre)
+        {
+            var transfer = pre.Transfer;
+            var percent = transfer.TotalBytes > 0 ? $" {ResourceText.Percent(transfer)}%" : "";
+            return pre.Status switch
+            {
+                ResourceTaskStatus.Paused => (HomeResourceButton.Predownloading, "预下载已暂停" + percent, "已暂停，点击继续", transfer.Fraction),
+                ResourceTaskStatus.Failed => (HomeResourceButton.Predownloading, "预下载出错",
+                    ResourceText.Error(pre.Error, pre.ErrorDetail) + "，点击重试", transfer.Fraction),
+                _ => (HomeResourceButton.Predownloading, "预下载中" + percent, ResourceText.Detail(pre) + "\n点击暂停", transfer.Fraction),
+            };
+        }
+
+        // 更新、修复进行中时不显示
+        if (task is not null || check is not { State: ResourceCheckState.PredownloadAvailable })
+        {
+            return (HomeResourceButton.Hidden, "", "", 0);
+        }
+
+        if (staging.Predownloaded)
+        {
+            return (HomeResourceButton.Predownloaded, $"{check.TargetVersion} 已预下载", "开服后可以直接更新", 1);
+        }
+
+        var tip = $"需下载约 {ResourceText.Size(check.DownloadBytes)}";
+        if (freeBytes is { } free)
+        {
+            tip += ResourceSpace.Enough(check, staging, free)
+                ? $" · 磁盘剩余 {ResourceText.Size(free)}"
+                : $" · 空间不足，磁盘剩余 {ResourceText.Size(free)}";
+        }
+
+        return (HomeResourceButton.Predownload, $"预下载 {check.TargetVersion}", tip, 0);
+    }
+
+    private static HomeResourceDecision Notify(Notice notice) => new(HomeResourceStep.Notify, Notice: notice);
+}

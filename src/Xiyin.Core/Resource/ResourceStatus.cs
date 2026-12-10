@@ -1,0 +1,105 @@
+﻿namespace Xiyin.Core.Resource;
+
+public enum ResourcePrimaryAction
+{
+    Check,
+    Update,
+    Predownload,
+    Pause,
+    Resume,
+}
+
+// 资源管理页状态卡：标题、说明和唯一的主要按钮
+public sealed record ResourceStatusView(
+    string Title,
+    string Summary,
+    ResourcePrimaryAction Action,
+    string ActionText);
+
+// 临时目录里记下的进度：是否已预下载、上次更新是否没完成
+public sealed record ResourceStaging(bool Predownloaded, bool Interrupted)
+{
+    public static readonly ResourceStaging None = new(false, false);
+
+    public static ResourceStaging Read(string gameDirectory, string localVersion, string targetVersion)
+    {
+        var journal = UpdateJournal.Load(DownloadDirectory.ForVersion(gameDirectory, targetVersion), localVersion);
+        return new ResourceStaging(journal.HasPredownloaded, journal.HasReplaced);
+    }
+}
+
+public static class ResourceStatusPlanner
+{
+    private const string Unknown = "—";
+
+    public static ResourceStatusView Plan(
+        ResourceCheckResult? check,
+        ResourceProgress? task,
+        ResourceStaging staging,
+        string? localVersion,
+        bool checking)
+    {
+        var view = PlanCheck(check, staging, localVersion);
+        if (checking && task is null)
+        {
+            return view with { Summary = "正在检查更新…" };
+        }
+
+        return task?.Status switch
+        {
+            ResourceTaskStatus.Running => view with { Action = ResourcePrimaryAction.Pause, ActionText = "暂停" },
+            ResourceTaskStatus.Paused or ResourceTaskStatus.Failed => view with { Action = ResourcePrimaryAction.Resume, ActionText = "继续" },
+            _ => view,
+        };
+    }
+
+    private static ResourceStatusView PlanCheck(ResourceCheckResult? check, ResourceStaging staging, string? localVersion)
+    {
+        var local = check?.LocalVersion ?? localVersion ?? Unknown;
+        var target = check?.TargetVersion;
+        var idle = new ResourceStatusView(local, "", ResourcePrimaryAction.Check, "检查更新");
+
+        switch (check?.State)
+        {
+            case null:
+                return idle with { Summary = "还没有检查" };
+
+            case ResourceCheckState.UpToDate:
+                return idle with { Summary = "已是最新版本" };
+
+            case ResourceCheckState.GameNotFound:
+                return idle with { Title = Unknown, Summary = "未找到游戏，可以安装游戏或选择已安装的游戏" };
+
+            case ResourceCheckState.BundleUnknown:
+                return idle with { Summary = "无法确定资源包体，请在主页“⋯”菜单中重新读取游戏信息" };
+
+            case ResourceCheckState.Failed:
+                return idle with { Summary = "检查失败：网络连接失败，稍后再试" };
+
+            case ResourceCheckState.UpdateAvailable:
+                var space = $"需要可用空间约 {ResourceText.Size(check!.RequiredBytes)}";
+                var summary = staging.Interrupted
+                    ? $"上次更新没有完成，继续更新可以补齐 · {space}"
+                    : staging.Predownloaded
+                        ? $"有新版本 · 已预下载 · {space}"
+                        : $"有新版本 · 需下载约 {ResourceText.Size(check!.DownloadBytes)} · {space}";
+                return new ResourceStatusView(
+                    $"{local} → {target}",
+                    summary,
+                    ResourcePrimaryAction.Update,
+                    staging.Interrupted ? "继续更新" : "更新");
+
+            case ResourceCheckState.PredownloadAvailable:
+                return staging.Predownloaded
+                    ? idle with { Summary = $"{target} 已预下载，开服后可直接更新" }
+                    : new ResourceStatusView(
+                        local,
+                        $"{target} 可以预下载 · 约 {ResourceText.Size(check!.DownloadBytes)}",
+                        ResourcePrimaryAction.Predownload,
+                        "预下载");
+
+            default:
+                return idle;
+        }
+    }
+}

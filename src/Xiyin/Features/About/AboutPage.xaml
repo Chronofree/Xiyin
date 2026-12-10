@@ -1,0 +1,99 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Xiyin.Features.About.AboutPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Xiyin.Controls"
+    NavigationCacheMode="Required">
+
+    <Page.Resources>
+        <!-- 开源组件和致谢的胶囊标签，由代码生成 -->
+        <Style x:Key="AboutChipStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="CornerRadius" Value="14" />
+        </Style>
+        <Style x:Key="AboutChipNameStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
+        </Style>
+        <Style x:Key="AboutChipLicenseStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{ThemeResource XiyinTextTertiaryBrush}" />
+        </Style>
+        <Style x:Key="AboutLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinLabelStyle}">
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+    </Page.Resources>
+
+    <!-- 不用卡片：名片式排版，内容从灵动岛下方开始 -->
+    <ScrollViewer>
+        <StackPanel x:Name="ContentPanel" Padding="{StaticResource XiyinPagePaddingNoToolbar}" Spacing="28">
+
+            <!-- 图标、名称、版本、版权 -->
+            <Grid ColumnSpacing="20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- 图标下方的同色柔光：遮罩取自图标本身，颜色取自 GlowSource -->
+                <Grid Width="80" Height="80">
+                    <Rectangle x:Name="GlowSource" Fill="{ThemeResource XiyinAccentGlowBrush}" Visibility="Collapsed" />
+                    <Canvas x:Name="IconGlowHost" />
+                    <Image x:Name="AppIconImage" Width="80" Height="80" ImageOpened="AppIconImage_ImageOpened" />
+                </Grid>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="汐音" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                        <Border Height="22" Padding="10,0" CornerRadius="11" VerticalAlignment="Center"
+                                Background="{ThemeResource XiyinAccentGradientBrush}">
+                            <TextBlock Text="{x:Bind AppVersion}" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource XiyinOnAccentBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind Tagline}" FontSize="14"
+                               Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                    <TextBlock Text="{x:Bind CopyrightLine}" FontSize="12"
+                               Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                </StackPanel>
+
+                <!-- 检查更新：一行状态和按钮；1 分钟内再点时下面出现提示 -->
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <TextBlock x:Name="UpdateStatus" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <Button x:Name="CheckUpdateButton" Content="检查更新"
+                                Style="{StaticResource XiyinSmallAccentPillButtonStyle}"
+                                Click="CheckUpdate_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="UpdateHint" FontSize="12" HorizontalAlignment="Right" Visibility="Collapsed"
+                               Foreground="{ThemeResource XiyinGoldBrush}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 开源组件和致谢：窗口最小宽度 1100，始终左右两列 -->
+            <Grid ColumnSpacing="40">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="2*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="开源组件" Style="{StaticResource AboutLabelStyle}" />
+                    <controls:WrapPanel x:Name="ComponentPanel" HorizontalSpacing="6" VerticalSpacing="6" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="致谢" Style="{StaticResource AboutLabelStyle}" />
+                    <controls:WrapPanel x:Name="CreditPanel" HorizontalSpacing="6" VerticalSpacing="6" />
+                </StackPanel>
+            </Grid>
+
+            <TextBlock FontSize="12" TextWrapping="Wrap"
+                       Foreground="{ThemeResource XiyinTextTertiaryBrush}"
+                       Text="{x:Bind LegalText}" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

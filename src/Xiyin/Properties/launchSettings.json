@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "Xiyin (Unpackaged)": {
+      "commandName": "Project"
+    },
+    "Xiyin 后台 (Unpackaged)": {
+      "commandName": "Project",
+      "commandLineArgs": "--background"
+    }
+  }
+}

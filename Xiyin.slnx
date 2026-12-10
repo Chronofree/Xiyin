@@ -1,0 +1,15 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/Xiyin.Converter/Xiyin.Converter.csproj" />
+    <Project Path="src/Xiyin.Core/Xiyin.Core.csproj" />
+    <Project Path="src/Xiyin/Xiyin.csproj">
+      <Platform Project="x64" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Xiyin.Tests/Xiyin.Tests.csproj" />
+  </Folder>
+</Solution>

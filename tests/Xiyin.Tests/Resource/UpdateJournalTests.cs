@@ -1,0 +1,56 @@
+﻿using Xiyin.Core.Resource;
+
+namespace Xiyin.Tests.Resource;
+
+public sealed class UpdateJournalTests : IDisposable
+{
+    private readonly string _staging = Path.Combine(Path.GetTempPath(), "xiyin-tests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_staging))
+        {
+            Directory.Delete(_staging, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void 记下的步骤_重新读取后还在()
+    {
+        var journal = UpdateJournal.Load(_staging, "3.7.1");
+        journal.MarkDone("common/group/a.krpdiff");
+
+        var loaded = UpdateJournal.Load(_staging, "3.7.1");
+
+        Assert.True(loaded.IsDone("common/group/a.krpdiff"));
+        Assert.False(loaded.IsDone("common/files"));
+    }
+
+    [Fact]
+    public void 起始版本不同_当作没有记录()
+    {
+        UpdateJournal.Load(_staging, "3.7.0").MarkDone("common/files");
+
+        Assert.False(UpdateJournal.Load(_staging, "3.7.1").IsDone("common/files"));
+    }
+
+    [Fact]
+    public void 只预下载过_不算已经替换()
+    {
+        var journal = UpdateJournal.Load(_staging, "3.8.0");
+        journal.MarkDone("predownload/common");
+        Assert.False(journal.HasReplaced);
+
+        journal.MarkDone("common/group/a.krpdiff");
+        Assert.True(journal.HasReplaced);
+    }
+
+    [Fact]
+    public void 内容损坏_当作没有记录()
+    {
+        Directory.CreateDirectory(_staging);
+        File.WriteAllText(Path.Combine(_staging, UpdateJournal.FileName), "{坏掉的");
+
+        Assert.False(UpdateJournal.Load(_staging, "3.7.1").HasReplaced);
+    }
+}

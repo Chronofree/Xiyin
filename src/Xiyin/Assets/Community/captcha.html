@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- 改自 WutheringWavesTool 的 web/geetest.html（MIT） -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <style>
+    html, body { margin: 0; height: 100%; background: transparent; font-family: "Microsoft YaHei UI", sans-serif; }
+  </style>
+</head>
+<body>
+<script>
+  var CAPTCHA_ID = "ec4aa4174277d822d73f2442a165a2cd";
+  var SOURCES = ["https://static.geetest.com/v4/gt4.js", "https://static.geevisit.com/v4/gt4.js"];
+  var captchaObj = null;
+  var ready = false;
+
+  function post(type, data) {
+    window.chrome.webview.postMessage(JSON.stringify({ type: type, data: data == null ? "" : String(data) }));
+  }
+
+  function load(index) {
+    if (index >= SOURCES.length) { post("error", "验证脚本加载失败"); return; }
+    var s = document.createElement("script");
+    s.src = SOURCES[index];
+    s.onload = function () { window.initGeetest4 ? init() : load(index + 1); };
+    s.onerror = function () { load(index + 1); };
+    document.head.appendChild(s);
+  }
+
+  function init() {
+    window.initGeetest4({ captchaId: CAPTCHA_ID, product: "bind", language: "zho", protocol: "https://" }, function (captcha) {
+      captchaObj = captcha;
+      captcha.onReady(function () {
+        ready = true;
+        post("ready");
+      }).onSuccess(function () {
+        var result = captcha.getValidate();
+        if (!result) { post("error", "没有拿到验证结果"); return; }
+        result.captcha_id = CAPTCHA_ID;
+        post("success", JSON.stringify(result));
+      }).onError(function (e) {
+        post("error", e && e.msg ? e.msg : "验证出错");
+      }).onClose(function () {
+        post("close");
+      });
+    });
+  }
+
+  window.showCaptcha = function () {
+    if (!ready || !captchaObj) { return false; }
+    captchaObj.showBox();
+    return true;
+  };
+
+  window.resetCaptcha = function () {
+    if (captchaObj && captchaObj.reset) { captchaObj.reset(); }
+    return true;
+  };
+
+  load(0);
+</script>
+</body>
+</html>

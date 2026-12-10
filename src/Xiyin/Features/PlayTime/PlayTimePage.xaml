@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Xiyin.Features.PlayTime.PlayTimePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Xiyin.Features.PlayTime"
+    NavigationCacheMode="Required">
+
+    <Page.Resources>
+        <Style x:Key="CaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinCaptionTextStyle}">
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+    </Page.Resources>
+
+    <Grid>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="WidthStates">
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1220" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="Narrow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="TimelineColumn.Width" Value="0" />
+                        <Setter Target="ChartsGrid.ColumnSpacing" Value="0" />
+                        <Setter Target="ChartsGrid.RowSpacing" Value="20" />
+                        <Setter Target="TimelinePanel.(Grid.Row)" Value="1" />
+                        <Setter Target="TimelinePanel.(Grid.Column)" Value="0" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <ScrollViewer>
+            <StackPanel Padding="{StaticResource XiyinPagePadding}" Spacing="16">
+
+                <!-- 工具栏：与灵动岛同一行，左边周 / 月，右边日期范围和翻页 -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <SelectorBar x:Name="PeriodBar" SelectionChanged="PeriodBar_SelectionChanged">
+                        <SelectorBarItem x:Name="WeekItem" Text="周" IsSelected="True" />
+                        <SelectorBarItem x:Name="MonthItem" Text="月" />
+                    </SelectorBar>
+
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Spacing="8">
+                        <TextBlock Text="{x:Bind ViewModel.RangeText, Mode=OneWay}"
+                                   Margin="0,0,4,0"
+                                   FontSize="13"
+                                   VerticalAlignment="Center"
+                                   Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <Button Style="{StaticResource XiyinRoundIconButtonStyle}"
+                                Command="{x:Bind ViewModel.PreviousCommand}"
+                                ToolTipService.ToolTip="上一页"
+                                AutomationProperties.Name="上一页">
+                            <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                        </Button>
+                        <Button Style="{StaticResource XiyinRoundIconButtonStyle}"
+                                Command="{x:Bind ViewModel.NextCommand}"
+                                Opacity="{x:Bind Dim(ViewModel.CanGoNext), Mode=OneWay}"
+                                ToolTipService.ToolTip="下一页"
+                                AutomationProperties.Name="下一页">
+                            <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                        </Button>
+                        <Button Style="{StaticResource XiyinSmallPillButtonStyle}"
+                                Content="{x:Bind ViewModel.CurrentPeriodText, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.GoToCurrentCommand}"
+                                Opacity="{x:Bind Dim(ViewModel.CanGoToCurrent), Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 数字：直接写在背景上，不用卡片 -->
+                <StackPanel x:Name="StatsPanel" Orientation="Horizontal" Spacing="48" Margin="4,4,0,4">
+                    <StackPanel>
+                        <TextBlock Text="今日" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.TodayText, Mode=OneWay}" Style="{StaticResource XiyinStatValueStyle}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="近 7 天" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.WeekText, Mode=OneWay}" Style="{StaticResource XiyinStatValueStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.ComparisonText, Mode=OneWay}"
+                                   Style="{StaticResource XiyinStatNoteStyle}"
+                                   Visibility="{x:Bind ViewModel.HasRecords, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="累计" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.TotalText, Mode=OneWay}" Style="{StaticResource XiyinStatValueStyle}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 每日时长 -->
+                <Border x:Name="ChartCard" Style="{StaticResource XiyinSurfaceCardStyle}">
+                    <StackPanel Spacing="12">
+                        <Grid>
+                            <TextBlock Text="每日时长" Style="{StaticResource XiyinSectionTitleStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.AverageText, Mode=OneWay}"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       FontSize="13"
+                                       Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                        </Grid>
+
+                        <Grid x:Name="ChartsGrid" ColumnSpacing="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="42*" />
+                                <ColumnDefinition x:Name="TimelineColumn" Width="58*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <local:BarChart Height="228"
+                                            VerticalAlignment="Bottom"
+                                            Data="{x:Bind ViewModel.Chart, Mode=OneWay}" />
+
+                            <StackPanel x:Name="TimelinePanel" Grid.Column="1" Spacing="6">
+                                <TextBlock Style="{StaticResource CaptionStyle}"
+                                           Visibility="{x:Bind ViewModel.IsMonth, Mode=OneWay}">
+                                    <Run Text="时间轴 ·" />
+                                    <Run Text="{x:Bind ViewModel.TimelineRangeText, Mode=OneWay}" />
+                                </TextBlock>
+                                <local:DailyTimeline Rows="{x:Bind ViewModel.Timeline, Mode=OneWay}"
+                                                     Zone="{x:Bind ViewModel.Zone}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 游玩日历 -->
+                <Border x:Name="CalendarCard" Style="{StaticResource XiyinSurfaceCardStyle}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="游玩日历" Style="{StaticResource XiyinSectionTitleStyle}" />
+                        <local:CalendarHeatmap Data="{x:Bind ViewModel.Heatmap, Mode=OneWay}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

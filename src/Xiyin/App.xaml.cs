@@ -1,0 +1,104 @@
+﻿using System.Runtime.InteropServices;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
+using Xiyin.Core;
+using Xiyin.Core.Community;
+using Xiyin.Core.Game;
+using Xiyin.Core.Lifecycle;
+using Xiyin.Core.PlayTime;
+using Xiyin.Features.AccountInfo;
+using Xiyin.Features.Gacha;
+using Xiyin.Features.Launcher;
+using Xiyin.Features.PlayTime;
+using Xiyin.Features.Resource;
+using Xiyin.Features.Screenshot;
+using Xiyin.Features.Setting;
+using Xiyin.Services;
+
+namespace Xiyin;
+
+public partial class App : Application
+{
+    private const string InstanceKey = "main";
+
+    private DispatcherQueue? _dispatcher;
+
+    public static IServiceProvider Services { get; private set; } = null!;
+
+    public App()
+    {
+        InitializeComponent();
+    }
+
+    protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    {
+        var main = AppInstance.FindOrRegisterForKey(InstanceKey);
+        if (!main.IsCurrent)
+        {
+            AllowSetForegroundWindow(main.ProcessId);
+            await main.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+            Environment.Exit(0);
+            return;
+        }
+
+        var dispatcher = DispatcherQueue.GetForCurrentThread();
+        _dispatcher = dispatcher;
+        AppInstance.GetCurrent().Activated += OnRedirected;
+
+        Services = ConfigureServices();
+
+        var background = Services.GetRequiredService<BackgroundLink>();
+        background.EnsureBackground();
+        background.OnExitAll(() => dispatcher.TryEnqueue(() => Services.GetRequiredService<WindowHost>().OnExitAll()));
+
+        Services.GetRequiredService<WindowHost>().Start(ProcessRoles.IsRestore(Environment.GetCommandLineArgs()));
+
+        Services.GetRequiredService<IPlayTimeService>().Start();
+        Services.GetRequiredService<IGameWatcher>().Start();
+        Services.GetRequiredService<GameExitRefresher>().Start();
+        Services.GetRequiredService<ResourceTaskMonitor>().Start(dispatcher);
+        Services.GetRequiredService<AppUpdateCoordinator>().Start(
+            Services.GetRequiredService<WindowHost>().Current,
+            Environment.GetCommandLineArgs());
+    }
+
+    private void OnRedirected(object? sender, AppActivationArguments e) =>
+        _dispatcher?.TryEnqueue(() => Services.GetRequiredService<WindowHost>().BringToFront());
+
+    private static IServiceProvider ConfigureServices()
+    {
+        var services = new ServiceCollection();
+
+        services.AddXiyinCore(PlayTimeMode.ReadOnly);
+        services.AddSingleton<MainWindow>();
+        services.AddSingleton<WindowHost>();
+        services.AddSingleton<BackgroundLink>();
+        services.AddSingleton<ThemeService>();
+        services.AddSingleton<WallpaperService>();
+        services.AddSingleton<IFolderPicker, FolderPickerService>();
+        services.AddSingleton<IImagePicker, ImagePickerService>();
+        services.AddSingleton<IGachaFilePicker, GachaFilePickerService>();
+        services.AddSingleton<IProgramPicker, ProgramPickerService>();
+        services.AddSingleton<ThumbnailService>();
+        services.AddSingleton<ResourceTaskMonitor>();
+        services.AddSingleton<AppUpdateCoordinator>();
+        services.AddTransient<HomeViewModel>();
+        services.AddTransient<SettingViewModel>();
+        services.AddTransient<PlayTimeViewModel>();
+        services.AddTransient<GachaViewModel>();
+        services.AddTransient<ScreenshotViewModel>();
+        services.AddTransient<AccountInfoViewModel>();
+        services.AddTransient<LoginViewModel>();
+        services.AddTransient<SignViewModel>();
+        services.AddTransient<TowerViewModel>();
+        services.AddTransient<BriefingViewModel>();
+        services.AddTransient<ResourceViewModel>();
+
+        return services.BuildServiceProvider();
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(uint processId);
+}

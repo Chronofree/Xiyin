@@ -1,0 +1,27 @@
+﻿namespace Xiyin.Core.Theming;
+
+/// <summary>主题色按钮的渐变两端和下方柔光的颜色</summary>
+public sealed record AccentGradientColors(RgbColor Start, RgbColor End, RgbColor Glow);
+
+/// <summary>
+/// 在主题色左右各偏一点色相，左上略亮、右下略深。
+/// 在 OKLCH 里计算，不同主题色的渐变看起来一样明显
+/// </summary>
+public static class AccentGradient
+{
+    private const double HueShift = 14;
+    private const double Lighten = 0.055;
+    private const double GlowDarken = 0.10;
+
+    public static AccentGradientColors For(RgbColor accent)
+    {
+        var (l, c, h) = ColorMath.ToOklch(accent);
+
+        return new AccentGradientColors(
+            ColorMath.FromOklch(l + Lighten, c, Wrap(h - HueShift)),
+            ColorMath.FromOklch(l - Lighten, c, Wrap(h + HueShift)),
+            ColorMath.FromOklch(l - GlowDarken, c, h));
+    }
+
+    private static double Wrap(double hue) => (hue % 360 + 360) % 360;
+}

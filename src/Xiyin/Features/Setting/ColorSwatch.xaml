@@ -1,0 +1,35 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Features.Setting.ColorSwatch"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 圆形色块；选中时外圈主题色光环、中间打勾 -->
+    <Button x:Name="Root"
+            Width="32"
+            Height="32"
+            Padding="0"
+            MinWidth="0"
+            CornerRadius="16"
+            Background="Transparent"
+            BorderThickness="0"
+            Click="Root_Click">
+        <Grid>
+            <Ellipse x:Name="Ring"
+                     Width="30"
+                     Height="30"
+                     Stroke="{ThemeResource XiyinAccentBrush}"
+                     StrokeThickness="2"
+                     Visibility="Collapsed" />
+            <Ellipse x:Name="Fill"
+                     Width="22"
+                     Height="22"
+                     Stroke="{ThemeResource XiyinStrokeBrush}"
+                     StrokeThickness="1" />
+            <FontIcon x:Name="Check"
+                      Glyph="&#xE73E;"
+                      FontSize="12"
+                      Visibility="Collapsed" />
+        </Grid>
+    </Button>
+</UserControl>

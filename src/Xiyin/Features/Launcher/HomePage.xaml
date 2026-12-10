@@ -1,0 +1,247 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Xiyin.Features.Launcher.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Xiyin.Controls"
+    NavigationCacheMode="Required">
+
+    <Page.Resources>
+        <!-- 信息卡里的一项：名称和数字排在一行，可以点 -->
+        <Style x:Key="StatButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="15" />
+        </Style>
+        <Style x:Key="StatValueStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
+        </Style>
+        <Style x:Key="StatLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinCaptionTextStyle}">
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
+
+    <Grid>
+        <VisualStateManager.VisualStateGroups>
+            <!-- 游戏状态：由代码按 ViewModel.GameStateName 切换 -->
+            <VisualStateGroup x:Name="GameStates">
+                <VisualState x:Name="Idle" />
+                <VisualState x:Name="Launching">
+                    <VisualState.Setters>
+                        <Setter Target="StartIcon.Visibility" Value="Collapsed" />
+                        <Setter Target="StartSpinner.Visibility" Value="Visible" />
+                        <Setter Target="StartSpinner.IsActive" Value="True" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Running">
+                    <VisualState.Setters>
+                        <Setter Target="StartButton.Background" Value="{ThemeResource XiyinFloatingBrush}" />
+                        <Setter Target="StartButton.Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
+                        <Setter Target="StartButton.BorderBrush" Value="{ThemeResource XiyinFloatingStrokeBrush}" />
+                        <Setter Target="StartGlow.Opacity" Value="0" />
+                        <Setter Target="StartIcon.Foreground" Value="{ThemeResource XiyinAccentBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+
+            <!-- 预下载按钮：暂停和已预下载时弱化，由代码按 ViewModel.ResourceButtonStateName 切换 -->
+            <VisualStateGroup x:Name="ResourceStates">
+                <VisualState x:Name="ResourceNormal" />
+                <VisualState x:Name="ResourceDim">
+                    <VisualState.Setters>
+                        <Setter Target="ResourceIcon.Foreground" Value="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <Setter Target="ResourceLabel.Foreground" Value="{ThemeResource XiyinTextSecondaryBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <!-- 底部悬停条：鼠标移到窗口底部才淡入，放视频壁纸暂停 / 继续 -->
+        <Border x:Name="VideoStrip"
+                Height="64"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Bottom"
+                Background="{ThemeResource XiyinBottomScrimBrush}"
+                Opacity="0"
+                Visibility="{x:Bind ViewModel.HasVideo, Mode=OneWay}">
+            <Border.OpacityTransition>
+                <ScalarTransition Duration="0:0:0.15" />
+            </Border.OpacityTransition>
+            <Button x:Name="VideoButton"
+                    Width="32"
+                    Height="32"
+                    Margin="0,0,0,8"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    CornerRadius="16"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Style="{StaticResource XiyinFloatingButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.VideoButtonToolTip, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.VideoButtonToolTip, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ToggleVideoPauseCommand}">
+                <FontIcon Glyph="{x:Bind ViewModel.VideoButtonGlyph, Mode=OneWay}" FontSize="16"
+                          Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+            </Button>
+        </Border>
+
+        <!-- 左下角：信息卡，和灵动岛、按钮同一种材质，高度与开始游戏相同 -->
+        <Border x:Name="InfoStrip"
+                Height="38"
+                Margin="24,0,0,24"
+                Padding="4,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                CornerRadius="19"
+                Background="{ThemeResource XiyinFloatingBrush}"
+                BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}"
+                BorderThickness="1"
+                Visibility="{x:Bind ViewModel.ShowInfoCard, Mode=OneWay}">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource StatButtonStyle}"
+                        ToolTipService.ToolTip="资源管理"
+                        AutomationProperties.Name="游戏版本，打开资源管理页"
+                        Click="Resource_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="版本" Style="{StaticResource StatLabelStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.GameVersion, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource StatButtonStyle}"
+                        ToolTipService.ToolTip="游戏时长"
+                        AutomationProperties.Name="今日时长，打开时长页"
+                        Click="PlayTime_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="今日" Style="{StaticResource StatLabelStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.TodayText, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
+                    </StackPanel>
+                </Button>
+                <!-- 有社区账号且有数据时显示 -->
+                <Button Style="{StaticResource StatButtonStyle}"
+                        Visibility="{x:Bind ViewModel.ShowCommunityRows, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.StaminaHint, Mode=OneWay}"
+                        AutomationProperties.Name="结晶波片，打开账号信息页"
+                        Click="AccountInfo_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="结晶波片" Style="{StaticResource StatLabelStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.StaminaText, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
+                    </StackPanel>
+                </Button>
+
+                <Button Width="30"
+                        Height="30"
+                        VerticalAlignment="Center"
+                        CornerRadius="15"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Style="{StaticResource XiyinFloatingButtonStyle}"
+                        ToolTipService.ToolTip="更多"
+                        AutomationProperties.Name="更多">
+                    <FontIcon Glyph="&#xE712;" FontSize="14"
+                              Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="TopEdgeAlignedLeft">
+                            <MenuFlyoutItem Text="打开游戏目录"
+                                            Command="{x:Bind ViewModel.OpenGameDirectoryCommand}" />
+                            <MenuFlyoutItem Text="浏览截图"
+                                            Click="BrowseScreenshots_Click" />
+                            <MenuFlyoutItem Text="重新读取游戏信息"
+                                            Command="{x:Bind ViewModel.ReimportGameInfoCommand}" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="隐藏信息卡"
+                                            Command="{x:Bind ViewModel.HideInfoCardCommand}" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- 开始游戏左边：预下载入口，没有可预下载的版本时不出现；进度环只在灵动岛上 -->
+        <Button x:Name="ResourceButton"
+                Height="38"
+                Margin="0,0,170,24"
+                Padding="15,0"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                CornerRadius="19"
+                Style="{StaticResource XiyinFloatingButtonStyle}"
+                Visibility="{x:Bind ViewModel.ShowResourceButton, Mode=OneWay}"
+                AutomationProperties.Name="{x:Bind ViewModel.ResourceButtonText, Mode=OneWay}"
+                Command="{x:Bind ViewModel.ResourceButtonCommand}">
+            <!-- 提示开着时速度和剩余时间也要跟着变，所以绑在 TextBlock 上 -->
+            <ToolTipService.ToolTip>
+                <ToolTip>
+                    <TextBlock Text="{x:Bind ViewModel.ResourceButtonToolTip, Mode=OneWay}" />
+                </ToolTip>
+            </ToolTipService.ToolTip>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon x:Name="ResourceIcon"
+                          Glyph="{x:Bind ViewModel.ResourceButtonGlyph, Mode=OneWay}"
+                          FontSize="14"
+                          VerticalAlignment="Center"
+                          Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                <TextBlock x:Name="ResourceLabel"
+                           Text="{x:Bind ViewModel.ResourceButtonText, Mode=OneWay}"
+                           FontSize="14"
+                           VerticalAlignment="Center"
+                           Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+            </StackPanel>
+        </Button>
+
+        <!-- 开始游戏下方的同色柔光：形状比按钮略小，藏在按钮后面，只用来生成阴影轮廓 -->
+        <Grid x:Name="StartGlow"
+              Width="128"
+              Height="38"
+              Margin="0,0,32,24"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Bottom"
+              IsHitTestVisible="False"
+              Opacity="{x:Bind GlowWhen(ViewModel.IsResourceBlocking), Mode=OneWay}">
+            <Rectangle x:Name="StartGlowShape" Margin="3,2" RadiusX="17" RadiusY="17" Fill="{ThemeResource XiyinAccentGlowBrush}" />
+            <Canvas x:Name="StartGlowHost" />
+        </Grid>
+
+        <!-- 右下角：开始游戏，主页唯一的主操作，与信息卡同高、底边对齐 -->
+        <Button x:Name="StartButton"
+                Width="128"
+                Height="38"
+                Margin="0,0,32,24"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                CornerRadius="19"
+                Style="{StaticResource XiyinAccentPillButtonStyle}"
+                Opacity="{x:Bind DimWhen(ViewModel.IsResourceBlocking), Mode=OneWay}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.StartToolTip, Mode=OneWay}"
+                Command="{x:Bind ViewModel.PrimaryActionCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Grid Width="16" Height="16" VerticalAlignment="Center">
+                    <FontIcon x:Name="StartIcon" Glyph="{x:Bind ViewModel.StartGlyph, Mode=OneWay}" FontSize="12" />
+                    <ProgressRing x:Name="StartSpinner"
+                                  Width="16"
+                                  Height="16"
+                                  MinWidth="16"
+                                  MinHeight="16"
+                                  IsActive="False"
+                                  Visibility="Collapsed"
+                                  Foreground="{ThemeResource XiyinOnAccentBrush}" />
+                </Grid>
+                <!-- 微软雅黑只有常规和粗体：14 号粗体笔画挤在一起，用常规体 -->
+                <TextBlock Text="{x:Bind ViewModel.ButtonText, Mode=OneWay}"
+                           FontSize="14"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Button>
+
+        <!-- 提示：从开始游戏上方弹出，几秒后自动消失 -->
+        <controls:Toast x:Name="Toast"
+                        Margin="0,0,32,74"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom" />
+    </Grid>
+</Page>

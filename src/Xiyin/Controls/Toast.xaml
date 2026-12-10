@@ -1,0 +1,67 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Controls.Toast"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 小提示：位置由页面设置（对齐和边距），显示和隐藏由代码控制 -->
+    <Border x:Name="Card"
+            Width="260"
+            Padding="14,12"
+            CornerRadius="10"
+            Background="{ThemeResource XiyinFloatingBrush}"
+            BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}"
+            BorderThickness="1"
+            Opacity="0"
+            Translation="0,6,0"
+            IsHitTestVisible="False"
+            Tapped="Card_Tapped">
+        <VisualStateManager.VisualStateGroups>
+            <!-- 图标按提示类型切换 -->
+            <VisualStateGroup x:Name="NoticeStates">
+                <VisualState x:Name="NoticeInfo" />
+                <VisualState x:Name="NoticeSuccess">
+                    <VisualState.Setters>
+                        <Setter Target="ToastIcon.Glyph" Value="&#xE73E;" />
+                        <Setter Target="ToastIcon.Foreground" Value="{ThemeResource XiyinAccentBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="NoticeWarning">
+                    <VisualState.Setters>
+                        <Setter Target="ToastIcon.Glyph" Value="&#xE7BA;" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="NoticeError">
+                    <VisualState.Setters>
+                        <Setter Target="ToastIcon.Glyph" Value="&#xE783;" />
+                        <Setter Target="ToastIcon.Foreground" Value="{ThemeResource XiyinLostBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Border.OpacityTransition>
+            <ScalarTransition Duration="0:0:0.15" />
+        </Border.OpacityTransition>
+        <Border.TranslationTransition>
+            <Vector3Transition Duration="0:0:0.15" />
+        </Border.TranslationTransition>
+        <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <FontIcon x:Name="ToastIcon"
+                      Glyph="&#xE946;"
+                      FontSize="16"
+                      Margin="0,2,0,0"
+                      VerticalAlignment="Top"
+                      Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+            <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock x:Name="ToastTitle" FontSize="13" TextWrapping="Wrap"
+                           Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                <TextBlock x:Name="ToastText" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

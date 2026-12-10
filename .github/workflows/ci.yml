@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 同一个分支连续推送时，取消还在跑的旧任务，节省 Actions 分钟数
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v5
+
+      - name: 安装 .NET SDK（版本按 global.json）
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: 编译（有警告就失败）
+        run: dotnet build -c Release -p:Platform=x64 -warnaserror
+
+      - name: 测试
+        run: dotnet test -c Release -p:Platform=x64

@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "pools": [
+    {
+      "type": 1,
+      "name": "角色活动唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": true
+    },
+    {
+      "type": 2,
+      "name": "武器活动唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": false
+    },
+    {
+      "type": 3,
+      "name": "角色常驻唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": false
+    },
+    {
+      "type": 4,
+      "name": "武器常驻唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": false
+    },
+    {
+      "type": 5,
+      "name": "新手唤取",
+      "fiveStarPity": 50,
+      "fourStarPity": 10,
+      "fiftyFifty": false,
+      "beginner": true
+    },
+    {
+      "type": 6,
+      "name": "新手自选唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": false,
+      "beginner": true
+    },
+    {
+      "type": 7,
+      "name": "新手自选唤取（感恩定向唤取）",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": false,
+      "beginner": true
+    },
+    {
+      "type": 8,
+      "name": "角色新旅唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": true
+    },
+    {
+      "type": 9,
+      "name": "武器新旅唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": false
+    },
+    {
+      "type": 10,
+      "name": "角色联动唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": true
+    },
+    {
+      "type": 11,
+      "name": "武器联动唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": false
+    },
+    {
+      "type": 12,
+      "name": "角色忆旅唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": true
+    },
+    {
+      "type": 13,
+      "name": "武器忆旅唤取",
+      "fiveStarPity": 80,
+      "fourStarPity": 10,
+      "fiftyFifty": false
+    }
+  ],
+  "standardFiveStars": [
+    "1104",
+    "1203",
+    "1301",
+    "1405",
+    "1503",
+    "21010015",
+    "21020015",
+    "21030015",
+    "21040015",
+    "21050015",
+    "21010045",
+    "21020045",
+    "21030045",
+    "21040045",
+    "21050045"
+  ]
+}
