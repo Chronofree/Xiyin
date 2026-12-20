@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Text;
+using System.Text.Json;
 using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Gacha;
@@ -41,31 +42,61 @@ public sealed class GachaSettings(ISettingStore settings) : IGachaSettings
     {
         var pools = ReadPools();
         pools[PoolKey(playerId, poolType)] = skip;
-        settings.Set(SettingKeys.GachaSkipFirstFiveStarPools, JsonSerializer.Serialize(pools));
+        settings.Set(SettingKeys.GachaSkipFirstFiveStarPools, WritePools(pools));
     }
 
     private bool LegacySkip() =>
         bool.TryParse(settings.Get(SettingKeys.GachaSkipFirstFiveStar), out var skip) && skip;
 
     // 存成 {"UID:卡池类型": true/false}；内容坏了就当没设置过
+    // 手动读写，不用 JsonSerializer：发布版裁剪后不能用反射
     private Dictionary<string, bool> ReadPools()
     {
-        if (settings.Get(SettingKeys.GachaSkipFirstFiveStarPools) is { Length: > 0 } json)
+        var pools = new Dictionary<string, bool>();
+        if (settings.Get(SettingKeys.GachaSkipFirstFiveStarPools) is not { Length: > 0 } json)
         {
-            try
-            {
-                if (JsonSerializer.Deserialize<Dictionary<string, bool>>(json) is { } pools)
-                {
-                    return pools;
-                }
-            }
-            catch (JsonException)
-            {
-                // 格式不对
-            }
+            return pools;
         }
 
-        return [];
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return pools;
+            }
+
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    pools[property.Name] = property.Value.GetBoolean();
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            pools.Clear(); // 格式不对
+        }
+
+        return pools;
+    }
+
+    private static string WritePools(Dictionary<string, bool> pools)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            foreach (var (key, skip) in pools)
+            {
+                writer.WriteBoolean(key, skip);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static string PoolKey(string playerId, int poolType) => $"{playerId}:{poolType}";
