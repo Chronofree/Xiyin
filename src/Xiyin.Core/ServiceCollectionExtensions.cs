@@ -5,6 +5,7 @@ using Xiyin.Core.Gacha;
 using Xiyin.Core.Game;
 using Xiyin.Core.Home;
 using Xiyin.Core.Lifecycle;
+using Xiyin.Core.Net;
 using Xiyin.Core.PlayTime;
 using Xiyin.Core.Resource;
 using Xiyin.Core.Screenshot;
@@ -89,10 +90,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IWindowSettings, WindowSettings>();
         services.AddSingleton<AppLifetime>();
         // 网络请求共用一个 HttpClient（反复新建会耗尽连接）；20 秒超时；
-        // 服务器声明了压缩（Content-Encoding: gzip 等）时自动解压
+        // 服务器声明了压缩（Content-Encoding: gzip 等）时自动解压；多个地址错开并行地连
         services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler
         {
             AutomaticDecompression = DecompressionMethods.All,
+            ConnectCallback = FastConnector.Shared.ConnectAsync,
         })
         {
             Timeout = TimeSpan.FromSeconds(20),
@@ -116,6 +118,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(sp => new FileDownloader(
             FileDownloader.CreateHttpClient(), throttle: sp.GetRequiredService<DownloadThrottle>()));
         services.AddSingleton<IResourceTaskRunner, ResourceTaskRunner>();
+        services.AddSingleton<PausedTaskStore>();
         services.AddSingleton<IAppReleaseSource>(sp => new GitHubReleaseSource(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IAppUpdateService>(sp => new AppUpdateService(
             sp.GetRequiredService<IAppReleaseSource>(),
@@ -126,6 +129,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IOfficialLauncherMonitor, OfficialLauncherMonitor>();
         services.AddSingleton<IResourceRepairService, ResourceRepairService>();
         services.AddSingleton<IPatchApplier, SharpPatchApplier>();
+        services.AddSingleton<IResourceModeRequests, ResourceModeRequests>();
         services.AddSingleton<IResourceUpdateService, ResourceUpdateService>();
         services.AddSingleton<IGameInstallRequests, GameInstallRequests>();
         services.AddSingleton<IGameInstallService, GameInstallService>();

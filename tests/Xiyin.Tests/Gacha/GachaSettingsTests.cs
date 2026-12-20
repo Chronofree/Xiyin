@@ -13,7 +13,7 @@ public sealed class GachaSettingsTests
 
         Assert.Null(settings.GetSelectedPlayer());
         Assert.True(settings.GetShowBeginnerPools());
-        Assert.False(settings.GetSkipFirstFiveStar());
+        Assert.False(settings.GetSkipFirstFiveStar("100000001", 1));
     }
 
     [Fact]
@@ -23,12 +23,49 @@ public sealed class GachaSettingsTests
         var settings = new GachaSettings(store);
         settings.SetSelectedPlayer("100000001");
         settings.SetShowBeginnerPools(false);
-        settings.SetSkipFirstFiveStar(true);
+        settings.SetSkipFirstFiveStar("100000001", 1, true);
 
         var again = new GachaSettings(store);
         Assert.Equal("100000001", again.GetSelectedPlayer());
         Assert.False(again.GetShowBeginnerPools());
-        Assert.True(again.GetSkipFirstFiveStar());
+        Assert.True(again.GetSkipFirstFiveStar("100000001", 1));
+    }
+
+    [Fact]
+    public void 不计第一个五星_每个UID的每个卡池分开()
+    {
+        var settings = new GachaSettings(new InMemorySettingStore());
+        settings.SetSkipFirstFiveStar("100000001", 1, true);
+
+        Assert.True(settings.GetSkipFirstFiveStar("100000001", 1));
+        Assert.False(settings.GetSkipFirstFiveStar("100000001", 2));
+        Assert.False(settings.GetSkipFirstFiveStar("100000002", 1));
+    }
+
+    [Fact]
+    public void 不计第一个五星_旧版全局打开过_没单独设置的卡池都算打开()
+    {
+        var store = new InMemorySettingStore();
+        store.Set(SettingKeys.GachaSkipFirstFiveStar, "True");
+        var settings = new GachaSettings(store);
+        settings.SetSkipFirstFiveStar("100000001", 2, false);
+
+        Assert.True(settings.GetSkipFirstFiveStar("100000001", 1));
+        Assert.True(settings.GetSkipFirstFiveStar("100000002", 2));
+        Assert.False(settings.GetSkipFirstFiveStar("100000001", 2));
+    }
+
+    [Fact]
+    public void 不计第一个五星_存的内容坏了_当作没设置过()
+    {
+        var store = new InMemorySettingStore();
+        store.Set(SettingKeys.GachaSkipFirstFiveStarPools, "不是 JSON");
+        var settings = new GachaSettings(store);
+
+        Assert.False(settings.GetSkipFirstFiveStar("100000001", 1));
+
+        settings.SetSkipFirstFiveStar("100000001", 1, true);
+        Assert.True(settings.GetSkipFirstFiveStar("100000001", 1));
     }
 
     [Fact]

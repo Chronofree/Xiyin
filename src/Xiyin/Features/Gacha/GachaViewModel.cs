@@ -81,6 +81,7 @@ public sealed partial class GachaViewModel(
 
     public string BeginnerMenuText => HasBeginnerPools ? "显示新手卡池" : "显示新手卡池（最近没有记录）";
 
+    // 当前卡池是否不计第一个五星，每个 UID 的每个卡池分别设置
     [ObservableProperty]
     public partial bool SkipFirstFiveStar { get; set; }
 
@@ -268,7 +269,6 @@ public sealed partial class GachaViewModel(
         updater.StateChanged += OnUpdaterStateChanged;
 
         ShowBeginnerPools = settings.GetShowBeginnerPools();
-        SkipFirstFiveStar = settings.GetSkipFirstFiveStar();
         if (catalogProvider.OverrideInvalid)
         {
             ShowBanner(GachaMessages.CatalogInvalid(), withAction: false);
@@ -386,8 +386,13 @@ public sealed partial class GachaViewModel(
 
     public void SetSkipFirstFiveStar(bool skip)
     {
+        if (CurrentPlayerId is not { } playerId || _selectedPoolType is not { } poolType || skip == SkipFirstFiveStar)
+        {
+            return;
+        }
+
         SkipFirstFiveStar = skip;
-        settings.SetSkipFirstFiveStar(skip);
+        settings.SetSkipFirstFiveStar(playerId, poolType, skip);
         _ = ReloadAsync();
     }
 
@@ -429,8 +434,7 @@ public sealed partial class GachaViewModel(
     {
         var version = Loading.Begin();
         var savedPlayer = settings.GetSelectedPlayer();
-        var skipFirst = SkipFirstFiveStar;
-        var load = Task.Run(() => Load(savedPlayer, skipFirst));
+        var load = Task.Run(() => Load(savedPlayer));
 
         await Loading.ShowLoadingIfSlowAsync(version, load, () => ContentStateName = "Loading");
 
@@ -469,12 +473,13 @@ public sealed partial class GachaViewModel(
         ContentStateName = _allStats.Count == 0 ? "Empty" : "Ready";
     }
 
-    private LoadResult Load(string? savedPlayer, bool skipFirstFiveStar)
+    private LoadResult Load(string? savedPlayer)
     {
         var ids = store.GetPlayerIds();
         var player = GachaSettings.ChoosePlayer(ids, savedPlayer);
         IReadOnlyList<GachaRecord> records = player is null ? [] : store.GetAll(player);
-        return new LoadResult(ids, player, GachaStats.ComputeAll(Catalog, records, skipFirstFiveStar), GachaRecordTable.Build(records));
+        Func<int, bool>? skipFirst = player is null ? null : type => settings.GetSkipFirstFiveStar(player, type);
+        return new LoadResult(ids, player, GachaStats.ComputeAll(Catalog, records, skipFirst), GachaRecordTable.Build(records));
     }
 
     private void ApplyStats()
@@ -535,6 +540,7 @@ public sealed partial class GachaViewModel(
             return;
         }
 
+        SkipFirstFiveStar = stats.SkipsFirstFiveStar;
         DetailTitle = stats.Pool.Name;
         DetailRange = GachaText.DateRange(stats.FirstTime, stats.LastTime);
         TotalText = GachaText.Count(stats.Total);

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+﻿using Xiyin.Core.Logging;
 
 namespace Xiyin.Core.Game;
 
@@ -117,6 +117,7 @@ public sealed class GameWatcher(IGameProcessMonitor monitor, TimeProvider time) 
     private async Task RunAsync(CancellationToken token)
     {
         using var timer = new PeriodicTimer(Interval, time);
+        var failing = false;
         try
         {
             do
@@ -124,10 +125,17 @@ public sealed class GameWatcher(IGameProcessMonitor monitor, TimeProvider time) 
                 try
                 {
                     RefreshNow();
+                    failing = false;
                 }
                 catch (Exception e)
                 {
-                    Debug.WriteLine($"[汐音·游戏进程] 检测失败：{e.Message}");
+                    // 连续失败只记第一次
+                    if (!failing)
+                    {
+                        Log.Warning("游戏", "检测游戏进程失败", e);
+                    }
+
+                    failing = true;
                 }
             }
             while (await timer.WaitForNextTickAsync(token));

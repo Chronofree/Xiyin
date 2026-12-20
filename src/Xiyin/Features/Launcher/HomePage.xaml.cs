@@ -36,6 +36,7 @@ public sealed partial class HomePage : Page
         ViewModel.SignNoticeRaised += (_, notice) => Toast.Show(notice, AppPage.AccountInfo);
         ViewModel.ResourceNoticeRaised += (_, notice) => Toast.Show(notice, AppPage.Resource);
         ViewModel.GameMissing += (_, _) => ShowGameChoices();
+        ViewModel.ChooseMode = (operation, check, free) => GameDialogs.ChooseModeAsync(XamlRoot, ActualTheme, operation, check, free);
 
         AddPressFeedback(StartButton);
         AddPressFeedback(ResourceButton);

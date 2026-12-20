@@ -22,7 +22,7 @@ public sealed class ResourceUpdatePlannerTests
     }
 
     [Fact]
-    public void 有对应补丁_所需空间是下载量加最大的一组()
+    public void 有对应补丁_所需空间是下载量加最大的单个文件()
     {
         var result = ResourceUpdatePlanner.Plan(Index, "UHD", "3.7.1", Now);
 
@@ -31,7 +31,7 @@ public sealed class ResourceUpdatePlannerTests
         Assert.Equal("3.8.0", result.TargetVersion);
         Assert.All(result.PackPlans, p => Assert.True(p.UsesPatch));
         Assert.Equal(9123456789 + 4989783749, result.DownloadBytes);
-        Assert.Equal(9123456789 + 4989783749 + 30906574943, result.RequiredBytes);
+        Assert.Equal(9123456789 + 4989783749 + 1503111455, result.RequiredBytes);
     }
 
     [Fact]

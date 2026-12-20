@@ -69,8 +69,6 @@ public sealed class ThemeService(IAppearanceSettings settings)
         var kind = AppearanceTransition.Choose(Current, options, SystemIsDark());
         var transition = kind == AppearanceTransitionKind.ThemeSnapshot ? ThemeTransition : null;
 
-        Debug.WriteLine($"[汐音·主题] 过渡方式 {kind}");
-
         if (transition is not null && MotionHelper.AnimationsEnabled)
         {
             Current = options;
@@ -135,8 +133,6 @@ public sealed class ThemeService(IAppearanceSettings settings)
         ApplyTextColors(DarkKey, options.TextColorDark);
         ApplyTextColors(LightKey, options.TextColorLight);
 
-        var xiyinCount = 0;
-        var systemCount = 0;
         foreach (var theme in Themes)
         {
             var accent = AccentResolver.Resolve(
@@ -144,17 +140,11 @@ public sealed class ThemeService(IAppearanceSettings settings)
                 WallpaperAccent,
                 dark: theme == DarkKey);
 
-            var (xiyin, system) = ApplyAccent(theme, accent);
-            xiyinCount += xiyin + ApplySurfaces(theme, accent);
-            systemCount += system;
+            ApplyAccent(theme, accent);
+            ApplySurfaces(theme, accent);
         }
 
         StartColorTransitions();
-
-        // 调试输出：在 Visual Studio 用 F5 运行时，“输出”窗口里能看到
-        Debug.WriteLine(
-            $"[汐音·主题] 汐音强调色画刷 {xiyinCount} 个，Windows 控件强调色画刷 {systemCount} 个；" +
-            $"壁纸提取色 {WallpaperAccent?.ToHex() ?? "无"}；渐变 {_transitions.Count} 个画刷");
     }
 
     private void ApplyTextColors(string theme, RgbColor? text)
@@ -164,7 +154,7 @@ public sealed class ThemeService(IAppearanceSettings settings)
         SetBrushColor(theme, "XiyinTextTertiaryBrush", ToColor(text, 0x9E));
     }
 
-    private (int Xiyin, int System) ApplyAccent(string theme, RgbColor accent)
+    private void ApplyAccent(string theme, RgbColor accent)
     {
         var on = ColorMath.ChooseTextOn(accent);
         Color fill = ToColor(accent);
@@ -176,35 +166,31 @@ public sealed class ThemeService(IAppearanceSettings settings)
 
         var gradient = AccentGradient.For(accent);
 
-        var xiyin = 0;
-        xiyin += SetBrushColor(theme, "XiyinAccentBrush", fill);
-        xiyin += SetBrushColor(theme, "XiyinOnAccentBrush", onAccent);
-        xiyin += SetGradientColors(theme, "XiyinAccentGradientBrush", ToColor(gradient.Start), ToColor(gradient.End));
-        xiyin += SetBrushColor(theme, "XiyinAccentGlowBrush", ToColor(gradient.Glow));
+        SetBrushColor(theme, "XiyinAccentBrush", fill);
+        SetBrushColor(theme, "XiyinOnAccentBrush", onAccent);
+        SetGradientColors(theme, "XiyinAccentGradientBrush", ToColor(gradient.Start), ToColor(gradient.End));
+        SetBrushColor(theme, "XiyinAccentGlowBrush", ToColor(gradient.Glow));
 
-        var system = 0;
-        system += SetBrushColor(theme, "AccentFillColorDefaultBrush", fill);
-        system += SetBrushColor(theme, "AccentFillColorSecondaryBrush", fill);
-        system += SetBrushColor(theme, "AccentFillColorTertiaryBrush", fill);
-        system += SetBrushColor(theme, "AccentFillColorSelectedTextBackgroundBrush", fill);
-        system += SetBrushColor(theme, "AccentTextFillColorPrimaryBrush", linkText);
-        system += SetBrushColor(theme, "AccentTextFillColorSecondaryBrush", linkText);
-        system += SetBrushColor(theme, "AccentTextFillColorTertiaryBrush", linkText);
-        system += SetBrushColor(theme, "TextOnAccentFillColorPrimaryBrush", onAccent);
-        system += SetBrushColor(theme, "TextOnAccentFillColorSecondaryBrush", onAccentSecondary);
-        system += SetBrushColor(theme, "TextOnAccentFillColorSelectedTextBrush", onAccent);
-
-        return (xiyin, system);
+        SetBrushColor(theme, "AccentFillColorDefaultBrush", fill);
+        SetBrushColor(theme, "AccentFillColorSecondaryBrush", fill);
+        SetBrushColor(theme, "AccentFillColorTertiaryBrush", fill);
+        SetBrushColor(theme, "AccentFillColorSelectedTextBackgroundBrush", fill);
+        SetBrushColor(theme, "AccentTextFillColorPrimaryBrush", linkText);
+        SetBrushColor(theme, "AccentTextFillColorSecondaryBrush", linkText);
+        SetBrushColor(theme, "AccentTextFillColorTertiaryBrush", linkText);
+        SetBrushColor(theme, "TextOnAccentFillColorPrimaryBrush", onAccent);
+        SetBrushColor(theme, "TextOnAccentFillColorSecondaryBrush", onAccentSecondary);
+        SetBrushColor(theme, "TextOnAccentFillColorSelectedTextBrush", onAccent);
     }
 
     // 浮层和菜单的底色：跟主题色同一色相，只染一点
-    private int ApplySurfaces(string theme, RgbColor accent)
+    private void ApplySurfaces(string theme, RgbColor accent)
     {
         var dark = theme == DarkKey;
         var surfaces = SurfacePalette.For(accent, dark);
 
-        return SetBrushColor(theme, "XiyinFloatingBrush", ToColor(surfaces.Floating, dark ? (byte)0xF0 : (byte)0xF5))
-            + SetBrushColor(theme, "XiyinMenuBrush", ToColor(surfaces.Menu, dark ? (byte)0xF5 : (byte)0xFA));
+        SetBrushColor(theme, "XiyinFloatingBrush", ToColor(surfaces.Floating, dark ? (byte)0xF0 : (byte)0xF5));
+        SetBrushColor(theme, "XiyinMenuBrush", ToColor(surfaces.Menu, dark ? (byte)0xF5 : (byte)0xFA));
     }
 
     // 渐变画刷：设置第一个和最后一个色标

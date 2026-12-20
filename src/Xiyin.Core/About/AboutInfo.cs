@@ -13,6 +13,7 @@ public static class AboutInfo
     public const string Tagline = "鸣潮助手";
     public const string Copyright = "© 2026 Chronofree";
     public const string License = "MIT 许可证";
+    public const string ProjectUrl = "https://github.com/Chronofree/Xiyin";
 
     public const string Disclaimer =
         "非官方第三方工具，与库洛游戏无关联，也未获得其授权；仅供学习交流，不得用于商业用途；使用产生的后果由使用者自行承担。";

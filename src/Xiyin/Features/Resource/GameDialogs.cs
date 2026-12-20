@@ -1,8 +1,8 @@
-﻿using System.Diagnostics;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Xiyin.Core.Game;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Resource;
 using Xiyin.Services;
 
@@ -22,6 +22,19 @@ public static class GameDialogs
     {
         var dialog = new BundleDialog(info);
         return await ShowAsync(dialog, root, theme) && dialog.Started;
+    }
+
+    // 预下载、更新前选模式；没有精简大小时不弹框，直接用全量；取消时返回 null
+    public static async Task<ResourceMode?> ChooseModeAsync(
+        XamlRoot root, ElementTheme theme, ResourceOperation operation, ResourceCheckResult check, long? freeBytes)
+    {
+        if (check.Minimal is null)
+        {
+            return ResourceMode.Full;
+        }
+
+        var dialog = new ResourceModeDialog(operation, check, freeBytes);
+        return await ShowAsync(dialog, root, theme) ? dialog.Mode : null;
     }
 
     // 卸载完成时返回结果；被拦下或取消时为 null
@@ -51,7 +64,7 @@ public static class GameDialogs
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[汐音·资源] 对话框未能显示：{ex.Message}");
+            Log.Warning("资源", "对话框没能显示", ex);
             return false;
         }
     }

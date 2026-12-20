@@ -16,6 +16,9 @@ public enum ResourceStage
     Verifying,
     Replacing,
     Recording,
+
+    // 续传前核对已下载的部分
+    Inspecting,
 }
 
 public enum ResourceTaskStatus

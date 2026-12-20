@@ -14,7 +14,7 @@ public enum ResourceCheckState
     Failed,
 }
 
-// 一个资源包要做的事：有补丁用补丁，没有就下载完整资源包；RequiredBytes 是合成时额外需要的空间
+// 一个资源包要做的事：有补丁用补丁，没有就下载完整资源包；RequiredBytes 是合成时额外需要的空间（最大的单个文件）
 public sealed record PackPlan(
     string Pack,
     string FromVersion,
@@ -23,20 +23,41 @@ public sealed record PackPlan(
     long DownloadBytes,
     long RequiredBytes);
 
+// 精简模式的下载量和所需空间
+public sealed record MinimalSizes(long DownloadBytes, long RequiredBytes)
+{
+    // 一个补丁清单在精简模式下要下载的量，和合成出的最大单个文件
+    public static (long Download, long MaxFile) Of(PatchManifest manifest)
+    {
+        var groups = manifest.GroupsFor(ResourceMode.Minimal).ToList();
+        var diffs = groups.Select(g => g.Diff).ToHashSet(StringComparer.Ordinal);
+        var whole = manifest.WholeFilesFor(ResourceMode.Minimal).ToList();
+        var download = manifest.Files.Where(f => diffs.Contains(f.File.Dest)).Sum(f => f.File.Size)
+            + whole.Sum(f => f.File.Size);
+        var maxFile = groups.SelectMany(g => g.Targets).Select(t => t.Size)
+            .Concat(whole.Select(f => f.File.Size))
+            .DefaultIfEmpty()
+            .Max();
+        return (download, maxFile);
+    }
+}
+
 // Bundle：参与检查的包体，多个时用逗号分隔；LocalVersion：其中最低的版本
+// Minimal：补丁清单有精简标记时才有
 public sealed record ResourceCheckResult(
     ResourceCheckState State,
     DateTimeOffset CheckedAt,
     string? Bundle = null,
     string? LocalVersion = null,
     string? TargetVersion = null,
-    IReadOnlyList<PackPlan>? Packs = null)
+    IReadOnlyList<PackPlan>? Packs = null,
+    MinimalSizes? Minimal = null)
 {
     public IReadOnlyList<PackPlan> PackPlans => Packs ?? [];
 
     public long DownloadBytes => PackPlans.Sum(p => p.DownloadBytes);
 
-    // 下载的文件 + 合成时最大的一组（官方逐组合成，所以取最大值而不是相加）
+    // 下载的文件 + 最大的单个文件，与官方启动器的“所需空间”一致
     public long RequiredBytes => DownloadBytes + (PackPlans.Count == 0 ? 0 : PackPlans.Max(p => p.RequiredBytes));
 }
 
@@ -87,7 +108,7 @@ public static class ResourceUpdatePlanner
         var patch = pack.PatchFrom(localVersion);
         return patch is null
             ? new PackPlan(pack.Name, localVersion, pack.Version, false, pack.Size, 0)
-            : new PackPlan(pack.Name, localVersion, pack.Version, true, patch.Size, patch.RequiredDiskSpace ?? 0);
+            : new PackPlan(pack.Name, localVersion, pack.Version, true, patch.Size, patch.MaxFileSize ?? 0);
     }
 }
 
@@ -119,6 +140,14 @@ public static class ResourceCheckJson
             }
 
             writer.WriteEndArray();
+            if (result.Minimal is { } minimal)
+            {
+                writer.WriteStartObject("minimal");
+                writer.WriteNumber("download", minimal.DownloadBytes);
+                writer.WriteNumber("required", minimal.RequiredBytes);
+                writer.WriteEndObject();
+            }
+
             writer.WriteEndObject();
         }
 
@@ -172,7 +201,10 @@ public static class ResourceCheckJson
                 StringOf(root, "bundle"),
                 StringOf(root, "localVersion"),
                 StringOf(root, "targetVersion"),
-                packs);
+                packs,
+                root.TryGetProperty("minimal", out var minimal) && minimal.ValueKind == JsonValueKind.Object
+                    ? new MinimalSizes(LongOf(minimal, "download"), LongOf(minimal, "required"))
+                    : null);
         }
         catch (JsonException)
         {

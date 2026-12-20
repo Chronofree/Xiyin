@@ -46,4 +46,15 @@ public sealed class DataPathsTests : IDisposable
 
         Assert.Equal(Path.Combine(app, "data", "cache", "screenshot-thumb"), paths.ScreenshotThumbnailDirectory);
     }
+
+    [Fact]
+    public void 日志在data的logs里()
+    {
+        var app = Path.Combine(_root, "app");
+        Directory.CreateDirectory(app);
+
+        var paths = new DataPaths(app, Path.Combine(_root, "fallback"));
+
+        Assert.Equal(Path.Combine(app, "data", "logs"), paths.LogDirectory);
+    }
 }

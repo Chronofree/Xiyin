@@ -38,7 +38,19 @@ public static class GameFileSync
         }
 
         ensureCanReplace();
+
+        // 接着上次下载：先核对临时目录里已有的部分，下载进度从已有的字节开始
+        var files = broken.Select(e => e.File).ToList();
+        var resume = new DownloadResume();
+        var partial = FileDownloader.PartialBytes(files, staging);
+        if (partial > 0)
+        {
+            context.SetStage(ResourceStage.Inspecting, partial);
+        }
+
+        var existing = await downloader.InspectAsync(files, staging, resume, context.Transfer, token);
         context.SetStage(ResourceStage.Downloading, broken.Sum(e => e.File.Size));
+        context.Transfer.AddExisting(existing);
         foreach (var entry in broken)
         {
             SeedChunkedFile(entry, gameDirectory, staging);
@@ -48,7 +60,7 @@ public static class GameFileSync
         foreach (var group in broken.GroupBy(e => e.BaseUrl))
         {
             await downloader.DownloadAllAsync(
-                group.Select(e => e.File).ToList(), group.Key, pool, staging, context.Transfer, token);
+                group.Select(e => e.File).ToList(), group.Key, pool, staging, context.Transfer, token, resume: resume);
         }
 
         // 替换很快，开始后不再响应暂停

@@ -56,6 +56,9 @@ public sealed partial class HomeViewModel(
     // 没找到游戏时点了主按钮：页面弹出“安装游戏 / 选择已安装的游戏”
     public event EventHandler? GameMissing;
 
+    // 页面设置：预下载、更新前弹出全量 / 精简选择框，取消时返回 null
+    public Func<ResourceOperation, ResourceCheckResult, long?, Task<ResourceMode?>>? ChooseMode { get; set; }
+
     // ===== 游戏状态 =====
 
     [ObservableProperty]
@@ -285,15 +288,15 @@ public sealed partial class HomeViewModel(
         }
 
         var environment = await ReadEnvironmentAsync();
-        await RunResourceDecisionAsync(HomeResourcePlanner.OnButton(view, checks.Last, _staging, environment));
+        await RunResourceDecisionAsync(HomeResourcePlanner.OnButton(view, checks.Last, _staging, environment), environment.FreeBytes);
     }
 
-    private async Task RunResourceDecisionAsync(HomeResourceDecision decision)
+    private async Task RunResourceDecisionAsync(HomeResourceDecision decision, long? freeBytes)
     {
         switch (decision.Step)
         {
             case HomeResourceStep.Start:
-                if (!await resources.StartAsync(decision.Operation, decision.TargetVersion))
+                if (await StartResourceAsync(decision, freeBytes) == false)
                 {
                     Notify(StartFailed);
                 }
@@ -320,6 +323,21 @@ public sealed partial class HomeViewModel(
                 Notify(notice);
                 break;
         }
+    }
+
+    // 需要时先选模式；在选择框里取消时返回 null
+    private async Task<bool?> StartResourceAsync(HomeResourceDecision decision, long? freeBytes)
+    {
+        if (ResourceSpace.AsksMode(decision.Operation, _staging)
+            && checks.Last is { TargetVersion: { } target } check
+            && ChooseMode is { } choose)
+        {
+            return await choose(decision.Operation, check, freeBytes) is { } mode
+                ? await resources.StartAsync(decision.Operation, target, mode)
+                : null;
+        }
+
+        return await resources.StartAsync(decision.Operation, decision.TargetVersion);
     }
 
     private static long? FreeSpace(string directory)
@@ -655,7 +673,7 @@ public sealed partial class HomeViewModel(
         if (StartMode != HomeStartMode.Launch && _resourceView is { } view)
         {
             var environment = await ReadEnvironmentAsync();
-            await RunResourceDecisionAsync(HomeResourcePlanner.OnStart(view, checks.Last, _staging, environment));
+            await RunResourceDecisionAsync(HomeResourcePlanner.OnStart(view, checks.Last, _staging, environment), environment.FreeBytes);
             return;
         }
 

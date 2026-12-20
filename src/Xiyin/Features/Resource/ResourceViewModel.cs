@@ -25,9 +25,13 @@ public sealed partial class ResourceViewModel(
     private bool _gameRunning;
     private bool _launcherRunning;
     private long? _freeBytes;
+    private ResourceStaging _staging = ResourceStaging.None;
 
     // 卸载、选择游戏目录的结果，和任务结果一样显示在提示条里
     private Notice? _localResult;
+
+    // 页面设置：预下载、更新前弹出全量 / 精简选择框，取消时返回 null
+    public Func<ResourceOperation, ResourceCheckResult, long?, Task<ResourceMode?>>? ChooseMode { get; set; }
 
     // ===== 状态卡 =====
 
@@ -158,6 +162,7 @@ public sealed partial class ResourceViewModel(
         var staging = info is not null && check is { LocalVersion: { } from, TargetVersion: { } to }
             ? ResourceStaging.Read(info.Directory, from, to)
             : ResourceStaging.None;
+        _staging = staging;
         var view = ResourceStatusPlanner.Plan(check, task, staging, InstalledPacks.LowestOf(bundles), _checking);
 
         StatusTitle = view.Title;
@@ -199,8 +204,9 @@ public sealed partial class ResourceViewModel(
         _ => true,
     };
 
+    // 按精简模式判断，全量放不下时选择框里再拦
     private bool HasSpaceFor(ResourceCheckResult? check, ResourceStaging staging) =>
-        ResourceSpace.Enough(check, staging, _freeBytes);
+        ResourceSpace.Enough(check, staging, _freeBytes, ResourceMode.Minimal);
 
     private void RefreshBanner(ResourceCheckResult? check, ResourceStaging staging, ResourceProgress? task)
     {
@@ -221,7 +227,7 @@ public sealed partial class ResourceViewModel(
                  && !HasSpaceFor(check, staging))
         {
             ShowBanner(InfoBarSeverity.Warning, "磁盘空间不足",
-                $"需要约 {ResourceText.Size(ResourceSpace.Needed(check, staging))}，游戏所在磁盘剩余 {ResourceText.Size(_freeBytes ?? 0)}。");
+                $"需要约 {ResourceText.Size(ResourceSpace.Needed(check, staging, ResourceMode.Minimal))}，游戏所在磁盘剩余 {ResourceText.Size(_freeBytes ?? 0)}。");
         }
         else if ((monitor.LastResult ?? _localResult) is { } result && task is null)
         {
@@ -269,11 +275,11 @@ public sealed partial class ResourceViewModel(
                 break;
 
             case ResourcePrimaryAction.Update:
-                await StartAsync(ResourceOperation.Update, check?.TargetVersion);
+                await StartWithModeAsync(ResourceOperation.Update, check);
                 break;
 
             case ResourcePrimaryAction.Predownload:
-                await StartAsync(ResourceOperation.Predownload, check?.TargetVersion);
+                await StartWithModeAsync(ResourceOperation.Predownload, check);
                 break;
 
             case ResourcePrimaryAction.Pause:
@@ -358,6 +364,27 @@ public sealed partial class ResourceViewModel(
     {
         RefreshEnvironment();
         if (!await monitor.StartAsync(operation, target))
+        {
+            ShowBanner(InfoBarSeverity.Warning, "没能开始任务", "已有任务在进行，或后台进程没有响应。");
+        }
+    }
+
+    // 需要时先选模式；在选择框里取消就不开始
+    private async Task StartWithModeAsync(ResourceOperation operation, ResourceCheckResult? check)
+    {
+        if (!ResourceSpace.AsksMode(operation, _staging) || check is not { TargetVersion: { } target } || ChooseMode is not { } choose)
+        {
+            await StartAsync(operation, check?.TargetVersion);
+            return;
+        }
+
+        RefreshEnvironment();
+        if (await choose(operation, check, _freeBytes) is not { } mode)
+        {
+            return;
+        }
+
+        if (!await monitor.StartAsync(operation, target, mode))
         {
             ShowBanner(InfoBarSeverity.Warning, "没能开始任务", "已有任务在进行，或后台进程没有响应。");
         }

@@ -5,9 +5,12 @@ using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Xiyin.Core;
 using Xiyin.Core.Community;
+using Xiyin.Core.Gacha;
 using Xiyin.Core.Game;
 using Xiyin.Core.Lifecycle;
+using Xiyin.Core.Logging;
 using Xiyin.Core.PlayTime;
+using Xiyin.Core.Storage;
 using Xiyin.Features.AccountInfo;
 using Xiyin.Features.Gacha;
 using Xiyin.Features.Launcher;
@@ -48,6 +51,12 @@ public partial class App : Application
         AppInstance.GetCurrent().Activated += OnRedirected;
 
         Services = ConfigureServices();
+        Log.Start(Services.GetRequiredService<DataPaths>().LogDirectory, LogRoles.Ui, GachaTransfer.EntryVersion());
+        UnhandledException += (_, e) =>
+        {
+            Log.Error("崩溃", "界面线程未处理的异常", e.Exception);
+            Log.Flush();
+        };
 
         var background = Services.GetRequiredService<BackgroundLink>();
         background.EnsureBackground();

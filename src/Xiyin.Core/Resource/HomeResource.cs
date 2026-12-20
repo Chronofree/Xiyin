@@ -49,17 +49,40 @@ public sealed record HomeResourceDecision(
     string? TargetVersion = null,
     Notice? Notice = null);
 
-// 需要的空间：预下载只算下载量；预下载过或更新中断的不再算下载量
+// 需要的空间：预下载只算下载量；预下载过或更新中断的不再算下载量，并按当时的模式计算
 public static class ResourceSpace
 {
-    public static long Needed(ResourceCheckResult check, ResourceStaging staging) =>
-        check.State == ResourceCheckState.PredownloadAvailable ? check.DownloadBytes
-        : staging.Predownloaded || staging.Interrupted ? check.RequiredBytes - check.DownloadBytes
-        : check.RequiredBytes;
+    // 精简模式没有大小时按全量算
+    public static (long Download, long Required) SizesOf(ResourceCheckResult check, ResourceMode mode) =>
+        mode == ResourceMode.Minimal && check.Minimal is { } minimal
+            ? (minimal.DownloadBytes, minimal.RequiredBytes)
+            : (check.DownloadBytes, check.RequiredBytes);
 
-    // 读不到剩余空间时不拦
-    public static bool Enough(ResourceCheckResult? check, ResourceStaging staging, long? freeBytes) =>
-        check is null || freeBytes is not { } free || free >= Needed(check, staging);
+    public static long Needed(ResourceCheckResult check, ResourceStaging staging, ResourceMode mode = ResourceMode.Full)
+    {
+        if (check.State == ResourceCheckState.PredownloadAvailable)
+        {
+            return SizesOf(check, mode).Download;
+        }
+
+        if (staging.Predownloaded || staging.Interrupted)
+        {
+            var (download, required) = SizesOf(check, staging.Mode);
+            return required - download;
+        }
+
+        return SizesOf(check, mode).Required;
+    }
+
+    // 开始前是否弹框选模式：预下载、没预下载过也没中断的更新才选，其余沿用记录里的模式
+    public static bool AsksMode(ResourceOperation operation, ResourceStaging staging) =>
+        operation == ResourceOperation.Predownload
+        || (operation == ResourceOperation.Update && !staging.Predownloaded && !staging.Interrupted);
+
+    // 读不到剩余空间时不拦；开始前按精简模式判断，全量放不下时选择框里再拦
+    public static bool Enough(
+        ResourceCheckResult? check, ResourceStaging staging, long? freeBytes, ResourceMode mode = ResourceMode.Full) =>
+        check is null || freeBytes is not { } free || free >= Needed(check, staging, mode);
 }
 
 public static class HomeResourcePlanner
@@ -101,7 +124,7 @@ public static class HomeResourcePlanner
                 : HomeResourceStep.Resume);
         }
 
-        return ResourceSpace.Enough(check, staging, environment.FreeBytes)
+        return ResourceSpace.Enough(check, staging, environment.FreeBytes, ResourceMode.Minimal)
             ? new HomeResourceDecision(HomeResourceStep.Start, ResourceOperation.Predownload, check?.TargetVersion)
             : new HomeResourceDecision(HomeResourceStep.OpenPage);
     }
@@ -135,7 +158,7 @@ public static class HomeResourcePlanner
             return new HomeResourceDecision(HomeResourceStep.Resume);
         }
 
-        return ResourceSpace.Enough(check, staging, environment.FreeBytes)
+        return ResourceSpace.Enough(check, staging, environment.FreeBytes, ResourceMode.Minimal)
             ? new HomeResourceDecision(HomeResourceStep.Start, ResourceOperation.Update, check?.TargetVersion)
             : new HomeResourceDecision(HomeResourceStep.OpenPage);
     }
@@ -190,7 +213,7 @@ public static class HomeResourcePlanner
         var tip = $"需下载约 {ResourceText.Size(check.DownloadBytes)}";
         if (freeBytes is { } free)
         {
-            tip += ResourceSpace.Enough(check, staging, free)
+            tip += ResourceSpace.Enough(check, staging, free, ResourceMode.Minimal)
                 ? $" · 磁盘剩余 {ResourceText.Size(free)}"
                 : $" · 空间不足，磁盘剩余 {ResourceText.Size(free)}";
         }

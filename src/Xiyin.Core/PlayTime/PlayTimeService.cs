@@ -1,5 +1,5 @@
-﻿using System.Diagnostics;
-using Xiyin.Core.Game;
+﻿using Xiyin.Core.Game;
+using Xiyin.Core.Logging;
 
 namespace Xiyin.Core.PlayTime;
 
@@ -163,7 +163,7 @@ public sealed class PlayTimeService(
         }
         catch (Exception e)
         {
-            Debug.WriteLine($"[汐音·时长] 保存失败：{e.Message}");
+            Log.Warning("时长", "保存失败", e);
             return;
         }
 

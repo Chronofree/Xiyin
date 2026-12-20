@@ -16,15 +16,15 @@ public sealed record ResourceStatusView(
     ResourcePrimaryAction Action,
     string ActionText);
 
-// 临时目录里记下的进度：是否已预下载、上次更新是否没完成
-public sealed record ResourceStaging(bool Predownloaded, bool Interrupted)
+// 临时目录里记下的进度：是否已预下载、上次更新是否没完成、用的模式
+public sealed record ResourceStaging(bool Predownloaded, bool Interrupted, ResourceMode Mode = ResourceMode.Full)
 {
     public static readonly ResourceStaging None = new(false, false);
 
     public static ResourceStaging Read(string gameDirectory, string localVersion, string targetVersion)
     {
         var journal = UpdateJournal.Load(DownloadDirectory.ForVersion(gameDirectory, targetVersion), localVersion);
-        return new ResourceStaging(journal.HasPredownloaded, journal.HasReplaced);
+        return new ResourceStaging(journal.HasPredownloaded, journal.HasReplaced, journal.Mode ?? ResourceMode.Full);
     }
 }
 
@@ -77,7 +77,7 @@ public static class ResourceStatusPlanner
                 return idle with { Summary = "检查失败：网络连接失败，稍后再试" };
 
             case ResourceCheckState.UpdateAvailable:
-                var space = $"需要可用空间约 {ResourceText.Size(check!.RequiredBytes)}";
+                var space = $"需要可用空间约 {ResourceText.Size(ResourceSpace.Needed(check!, staging))}";
                 var summary = staging.Interrupted
                     ? $"上次更新没有完成，继续更新可以补齐 · {space}"
                     : staging.Predownloaded
@@ -94,7 +94,7 @@ public static class ResourceStatusPlanner
                     ? idle with { Summary = $"{target} 已预下载，开服后可直接更新" }
                     : new ResourceStatusView(
                         local,
-                        $"{target} 可以预下载 · 约 {ResourceText.Size(check!.DownloadBytes)}",
+                        $"{target} 可以预下载 · 约 {ResourceText.Size(check!.DownloadBytes)} · 需要可用空间约 {ResourceText.Size(check.RequiredBytes)}",
                         ResourcePrimaryAction.Predownload,
                         "预下载");
 

@@ -226,10 +226,26 @@ public sealed class GachaStatsTests
         var catalog = new GachaCatalog([CharacterEvent, WeaponEvent], StandardList);
         var records = Pulls(3, 5, 3, 3, 5).Concat(Pulls(5, 3, 5).Select(r => r with { PoolType = 2 })).ToList();
 
-        var all = GachaStats.ComputeAll(catalog, records, skipFirstFiveStar: true);
+        var all = GachaStats.ComputeAll(catalog, records, skipFirstFiveStar: _ => true);
 
         Assert.All(all, s => Assert.True(s.FiveStars[0].Excluded));
         Assert.Equal(3.0, all[0].AveragePullsPerFiveStar);
+        Assert.Equal(2.0, all[1].AveragePullsPerFiveStar);
+    }
+
+    [Fact]
+    public void 全部统计_只有打开的卡池不算第一个()
+    {
+        var catalog = new GachaCatalog([CharacterEvent, WeaponEvent], StandardList);
+        var records = Pulls(3, 5, 3, 3, 5).Concat(Pulls(5, 3, 5).Select(r => r with { PoolType = 2 })).ToList();
+
+        var all = GachaStats.ComputeAll(catalog, records, skipFirstFiveStar: type => type == 2);
+
+        Assert.False(all[0].SkipsFirstFiveStar);
+        Assert.False(all[0].FiveStars[0].Excluded);
+        Assert.Equal(2.5, all[0].AveragePullsPerFiveStar);
+        Assert.True(all[1].SkipsFirstFiveStar);
+        Assert.True(all[1].FiveStars[0].Excluded);
         Assert.Equal(2.0, all[1].AveragePullsPerFiveStar);
     }
 

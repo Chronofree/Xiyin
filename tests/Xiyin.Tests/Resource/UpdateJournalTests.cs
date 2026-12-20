@@ -46,6 +46,22 @@ public sealed class UpdateJournalTests : IDisposable
     }
 
     [Fact]
+    public void 记下模式_重新读取后还在_不算已经替换()
+    {
+        var journal = UpdateJournal.Load(_staging, "3.8.0");
+        Assert.Null(journal.Mode);
+
+        journal.SetMode(ResourceMode.Minimal);
+        journal.SetMode(ResourceMode.Full);
+        journal.SetMode(ResourceMode.Minimal);
+
+        var loaded = UpdateJournal.Load(_staging, "3.8.0");
+        Assert.Equal(ResourceMode.Minimal, loaded.Mode);
+        Assert.False(loaded.HasReplaced);
+        Assert.False(loaded.HasPredownloaded);
+    }
+
+    [Fact]
     public void 内容损坏_当作没有记录()
     {
         Directory.CreateDirectory(_staging);

@@ -23,6 +23,7 @@ public sealed class ResourceProgressTextTests
     [InlineData(ResourceOperation.Predownload, ResourceStage.Downloading, "汐音 · 正在预下载 62%")]
     [InlineData(ResourceOperation.Repair, ResourceStage.Downloading, "汐音 · 正在修复 62%")]
     [InlineData(ResourceOperation.Repair, ResourceStage.Verifying, "汐音 · 正在校验 62%")]
+    [InlineData(ResourceOperation.Predownload, ResourceStage.Inspecting, "汐音 · 正在核对已下载部分 62%")]
     [InlineData(ResourceOperation.Update, ResourceStage.Patching, "汐音 · 正在合成 62%")]
     [InlineData(ResourceOperation.Update, ResourceStage.Recording, "汐音 · 正在写入记录 62%")]
     public void 进行中_显示阶段和百分比(ResourceOperation operation, ResourceStage stage, string expected)

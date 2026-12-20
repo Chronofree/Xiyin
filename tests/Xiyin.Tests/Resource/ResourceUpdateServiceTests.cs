@@ -75,6 +75,9 @@ public sealed class ResourceUpdateServiceTests : IDisposable
             {
                 new { dest = Diff, srcFiles = new[] { FileJson(File(_aOld, "Client/a.pak"), null) }, dstFiles = new[] { FileJson(aNew, null) } },
             },
+
+            // 精简模式跳过 w
+            tagGroups = new { min = new { exclude_prefixes = new[] { "Client/w.pak" } } },
         });
         var patch = new ResourcePatch(Old, "g/3.8.0/common/patch.json", ServeIndex("g/3.8.0/common/patch.json", patchJson), PatchBase, 3000, 3000, 1000);
 
@@ -152,7 +155,7 @@ public sealed class ResourceUpdateServiceTests : IDisposable
     private static LauncherIndex Index(ResourceRelease current, ResourceRelease? predownload) =>
         new(Cdns, current, predownload, [], ["Client/Saved/"]);
 
-    private ResourceUpdateService CreateService(IPatchApplier? applier = null)
+    private ResourceUpdateService CreateService(IPatchApplier? applier = null, IResourceModeRequests? modes = null)
     {
         var http = new HttpClient(_server);
         return new ResourceUpdateService(
@@ -165,7 +168,8 @@ public sealed class ResourceUpdateServiceTests : IDisposable
             _launcher,
             _paths,
             TimeProvider.System,
-            _ => _freeSpace);
+            _ => _freeSpace,
+            modes);
     }
 
     private static Task UpdateAsync(ResourceUpdateService service) =>
@@ -259,6 +263,67 @@ public sealed class ResourceUpdateServiceTests : IDisposable
 
         AssertUpdated();
         Assert.DoesNotContain(FileRequests, u => u.EndsWith(".krpdiff", StringComparison.Ordinal) || u.EndsWith("/w.pak", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 预下载续传_先核对已下载部分_进度从已有字节开始()
+    {
+        _indexSource.Index = Index(Release(_commonOld, _uhdOld), Release(_commonNew, _uhdNew));
+        var partial = (byte[])_w.Clone();
+        partial[1500] ^= 0xFF;   // 第二块坏了
+        var part = ResourcePaths.Resolve(
+            Path.Combine(DownloadDirectory.ForVersion(_game, New), "patch", "common"), "Client/w.pak") + FileDownloader.PartSuffix;
+        Directory.CreateDirectory(Path.GetDirectoryName(part)!);
+        System.IO.File.WriteAllBytes(part, partial);
+
+        var stages = new List<ResourceStage>();
+        ResourceTaskContext? context = null;
+        context = new ResourceTaskContext(TimeProvider.System, () => stages.Add(context!.Stage));
+        await CreateService().CreatePredownloadJob().Run(context, default);
+
+        Assert.Equal(new[] { ResourceStage.Preparing, ResourceStage.Inspecting, ResourceStage.Downloading }, stages);
+        Assert.Equal(_diff.Length + _w.Length, context.Transfer.TotalBytes);
+        Assert.Equal(context.Transfer.TotalBytes, context.Transfer.DoneBytes);
+        var w = _server.Requests.Where(r => r.Url.EndsWith("/w.pak", StringComparison.Ordinal)).ToList();
+        Assert.Equal(1000, w.Single().Range!.Ranges.Single().From);
+    }
+
+    [Fact]
+    public async Task 精简预下载_跳过精简资源_更新时沿用精简模式()
+    {
+        _indexSource.Index = Index(Release(_commonOld, _uhdOld), Release(_commonNew, _uhdNew));
+        var modes = new ResourceModeRequests(_settings);
+        modes.Set(New, ResourceMode.Minimal);
+
+        await PredownloadAsync(CreateService(modes: modes));
+
+        Assert.Contains(FileRequests, u => u.EndsWith(".krpdiff", StringComparison.Ordinal));
+        Assert.DoesNotContain(FileRequests, u => u.EndsWith("/w.pak", StringComparison.Ordinal));
+
+        _server.Requests.Clear();
+        _indexSource.Index = Index(Release(_commonNew, _uhdNew), null);
+        await UpdateAsync(CreateService(modes: modes));
+
+        Assert.Equal(_aNew, System.IO.File.ReadAllBytes(GamePath("Client/a.pak")));
+        Assert.Equal(_eNew, System.IO.File.ReadAllBytes(GamePath("Client/UHD/e.pak")));
+        Assert.False(System.IO.File.Exists(GamePath("Client/w.pak")));
+        Assert.False(System.IO.File.Exists(GamePath("Client/old.pak")));
+        Assert.Equal(New, RecordedVersion());
+        Assert.DoesNotContain(FileRequests, u => u.EndsWith("/w.pak", StringComparison.Ordinal) || u.EndsWith(".krpdiff", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 界面刚选的模式优先于进度记录()
+    {
+        var staging = DownloadDirectory.ForVersion(_game, New);
+        UpdateJournal.Load(staging, Old).SetMode(ResourceMode.Minimal);
+        var modes = new ResourceModeRequests(_settings);
+        modes.Set(New, ResourceMode.Full);
+
+        await UpdateAsync(CreateService(modes: modes));
+
+        AssertUpdated();
+        Assert.Contains(FileRequests, u => u.Contains("/zip/Client/w.pak", StringComparison.Ordinal));
     }
 
     [Fact]

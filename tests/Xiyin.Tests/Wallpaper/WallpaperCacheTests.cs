@@ -88,4 +88,30 @@ public sealed class WallpaperCacheTests : IDisposable
         Assert.False(File.Exists(old));
         Assert.True(File.Exists(current));
     }
+
+    [Fact]
+    public async Task 子文件夹_和上层的清理互不影响()
+    {
+        var (cache, _) = Create();
+        var slogan = await cache.Subfolder("slogan").GetOrDownloadAsync(OldUrl);
+
+        cache.DeleteAllExcept(ImageUrl);
+
+        Assert.NotNull(slogan);
+        Assert.True(File.Exists(slogan));
+        Assert.Equal(Path.Combine(_directory, "slogan"), Path.GetDirectoryName(slogan));
+    }
+
+    [Fact]
+    public async Task 找最新的文件()
+    {
+        var (cache, _) = Create();
+        Assert.Null(cache.FindLatest());
+
+        var old = await cache.GetOrDownloadAsync(OldUrl);
+        var current = await cache.GetOrDownloadAsync(ImageUrl);
+        File.SetLastWriteTimeUtc(old!, DateTime.UtcNow.AddHours(-1));
+
+        Assert.Equal(current, cache.FindLatest());
+    }
 }

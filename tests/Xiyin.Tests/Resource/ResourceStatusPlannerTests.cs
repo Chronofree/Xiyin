@@ -34,6 +34,15 @@ public sealed class ResourceStatusPlannerTests
     }
 
     [Fact]
+    public void 已预下载_需要的空间不再算下载量()
+    {
+        var view = ResourceStatusPlanner.Plan(
+            Check(ResourceCheckState.UpdateAvailable), null, new ResourceStaging(true, false), "3.8.0", false);
+
+        Assert.Equal("有新版本 · 已预下载 · 需要可用空间约 29.0 GB", view.Summary);
+    }
+
+    [Fact]
     public void 上次更新没完成_按钮是继续更新()
     {
         var view = ResourceStatusPlanner.Plan(
@@ -48,7 +57,7 @@ public sealed class ResourceStatusPlannerTests
     {
         var before = ResourceStatusPlanner.Plan(Check(ResourceCheckState.PredownloadAvailable), null, ResourceStaging.None, "3.8.0", false);
         Assert.Equal(ResourcePrimaryAction.Predownload, before.Action);
-        Assert.Equal("3.9.0 可以预下载 · 约 14.0 GB", before.Summary);
+        Assert.Equal("3.9.0 可以预下载 · 约 14.0 GB · 需要可用空间约 43.0 GB", before.Summary);
 
         var after = ResourceStatusPlanner.Plan(
             Check(ResourceCheckState.PredownloadAvailable), null, new ResourceStaging(true, false), "3.8.0", false);

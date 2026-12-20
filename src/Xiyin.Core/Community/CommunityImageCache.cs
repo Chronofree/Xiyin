@@ -1,7 +1,7 @@
 ﻿using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using Xiyin.Core.Logging;
 
 namespace Xiyin.Core.Community;
 
@@ -72,7 +72,7 @@ public sealed class CommunityImageCache
                 }
                 catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
                 {
-                    Debug.WriteLine($"[汐音·图片] 第 {attempt} 次下载失败：{e.GetType().Name} {url}");
+                    Log.Warning("图片", $"第 {attempt} 次下载失败：{url}", e);
                     if (attempt >= 2)
                     {
                         return null;
@@ -95,7 +95,7 @@ public sealed class CommunityImageCache
         var bytes = await _http.GetByteArrayAsync(url, timeout.Token);
         if (bytes.Length == 0 || bytes.Length > MaxBytes)
         {
-            Debug.WriteLine($"[汐音·图片] 大小不对（{bytes.Length} 字节），不保存：{url}");
+            Log.Warning("图片", $"大小不对（{bytes.Length} 字节），不保存：{url}");
             return null;
         }
 

@@ -1,9 +1,9 @@
-﻿using System.Diagnostics;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Xiyin.Core.Game;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Windowing;
 
 namespace Xiyin.Services;
@@ -52,7 +52,7 @@ public sealed class WindowHost(
             return;
         }
 
-        Debug.WriteLine("[汐音·窗口] 游戏已运行，自动收起");
+        Log.Info("窗口", "游戏已运行，自动收起窗口");
         background.EnsureBackground();
         background.NotifyCollapsed();
         Shutdown();

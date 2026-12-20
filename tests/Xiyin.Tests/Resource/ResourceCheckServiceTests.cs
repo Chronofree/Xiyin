@@ -15,6 +15,8 @@ public sealed class ResourceCheckServiceTests
     private readonly ManualTimeProvider _time = new(Now);
     private readonly List<TimeSpan> _delays = [];
 
+    private IResourceManifestSource? _manifests;
+
     private FakeHttpHandler _handler = new(new()
     {
         [ResourceEndpoints.IndexUrl] = (HttpStatusCode.OK, ResourceSamples.Index),
@@ -28,7 +30,7 @@ public sealed class ResourceCheckServiceTests
             _delays.Add(span);
             return Task.CompletedTask;
         });
-        return new ResourceCheckService(installs, _settings, source, _time);
+        return new ResourceCheckService(installs, _settings, source, _time, _manifests);
     }
 
     private ResourceCheckService CreateUhd(string version) => Create(GameDir, new ResourceBundle("UHD", "uhd", version));
@@ -42,6 +44,97 @@ public sealed class ResourceCheckServiceTests
         Assert.Equal("UHD", result.Bundle);
         Assert.Equal("3.8.0", result.TargetVersion);
         Assert.Equal(Now, result.CheckedAt);
+    }
+
+    [Fact]
+    public async Task 补丁清单有精简标记_算出精简模式的大小()
+    {
+        const string excluded = "Client/Saved/Resources/3.8.0/";
+        _manifests = new FakeManifests
+        {
+            // 精简：diff-a 100 + b 400；合成出的 a 1000 是最大的文件
+            ["g/3.8.0/common/3.7.1/indexFile.json"] = new PatchManifest(
+                [Patch("diff-a", 100), Patch("diff-x", 200), Patch("Client/b.pak", 400, whole: true)],
+                [],
+                [Group("diff-a", "Client/a.pak", 1000), Group("diff-x", excluded + "x.pak", 3000)],
+                [excluded]),
+
+            // 精简：e 600
+            ["g/3.8.0/uhd/3.7.1/indexFile.json"] = new PatchManifest(
+                [Patch(excluded + "y.pak", 5000, whole: true), Patch("Client/UHD/e.pak", 600, whole: true)],
+                [],
+                [],
+                [excluded]),
+        };
+
+        var result = await CreateUhd("3.7.1").CheckAsync();
+
+        Assert.Equal(new MinimalSizes(1100, 2100), result.Minimal);
+        Assert.Equal(result.Minimal, ResourceCheckJson.Parse(_settings.Get(SettingKeys.ResourceLastCheck))!.Minimal);
+    }
+
+    [Fact]
+    public async Task 补丁没变_沿用上次的精简大小_不再读补丁清单()
+    {
+        var manifests = new FakeManifests
+        {
+            ["g/3.8.0/common/3.7.1/indexFile.json"] = new PatchManifest(
+                [Patch("Client/b.pak", 400, whole: true)], [], [], ["Client/Saved/Resources/3.8.0/"]),
+            ["g/3.8.0/uhd/3.7.1/indexFile.json"] = new PatchManifest(
+                [Patch("Client/UHD/e.pak", 600, whole: true)], [], [], ["Client/Saved/Resources/3.8.0/"]),
+        };
+        _manifests = manifests;
+
+        var first = await CreateUhd("3.7.1").CheckAsync();
+        Assert.Equal(2, manifests.Calls);
+
+        var second = await CreateUhd("3.7.1").CheckAsync();
+        Assert.Equal(2, manifests.Calls);
+        Assert.Equal(first.Minimal, second.Minimal);
+        Assert.Equal(new MinimalSizes(1000, 1600), second.Minimal);
+    }
+
+    [Fact]
+    public async Task 补丁清单读不到或没有精简标记_没有精简大小()
+    {
+        _manifests = new FakeManifests();
+        Assert.Null((await CreateUhd("3.7.1").CheckAsync()).Minimal);
+
+        _manifests = new FakeManifests
+        {
+            ["g/3.8.0/common/3.7.1/indexFile.json"] = new PatchManifest([Patch("Client/b.pak", 400, whole: true)], [], [], []),
+            ["g/3.8.0/uhd/3.7.1/indexFile.json"] = new PatchManifest([], [], [], []),
+        };
+        var result = await CreateUhd("3.7.1").CheckAsync();
+        Assert.Equal(ResourceCheckState.UpdateAvailable, result.State);
+        Assert.Null(result.Minimal);
+    }
+
+    private static PatchFile Patch(string dest, long size, bool whole = false) =>
+        new(new ResourceFile(dest, "00", size, []), whole ? "g/zip/" : null);
+
+    private static PatchGroup Group(string diff, string target, long size) =>
+        new(diff, [], [new ResourceFile(target, "00", size, [])]);
+
+    // 按补丁清单地址返回；没有的抛出网络错误
+    private sealed class FakeManifests : Dictionary<string, PatchManifest>, IResourceManifestSource
+    {
+        private int _calls;
+
+        public int Calls => _calls;
+
+        public Task<IReadOnlyList<ResourceFile>> GetFilesAsync(
+            IReadOnlyList<string> cdns, string indexFile, string? md5, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<PatchManifest> GetPatchAsync(
+            IReadOnlyList<string> cdns, string indexFile, string? md5, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _calls);
+            return TryGetValue(indexFile, out var manifest)
+                ? Task.FromResult(manifest)
+                : throw new ResourceTaskException(ResourceError.Network, indexFile);
+        }
     }
 
     [Fact]
@@ -180,5 +273,16 @@ public sealed class ResourceCheckServiceTests
 
         Assert.Null(service.Last);
         Assert.True(service.NeedsCheck(ResourceCheckService.HomeInterval));
+    }
+
+    [Theory]
+    [InlineData(ResourceCheckState.UpToDate, "3.8.0", "3.8.0", "检查更新：UpToDate 3.8.0 → 3.8.0")]
+    [InlineData(ResourceCheckState.Failed, "3.8.0", null, "检查更新：Failed（当前 3.8.0）")]
+    [InlineData(ResourceCheckState.GameNotFound, null, null, "检查更新：GameNotFound")]
+    public void 日志结果_没有目标版本时不写箭头(ResourceCheckState state, string? local, string? target, string expected)
+    {
+        var result = new ResourceCheckResult(state, DateTimeOffset.UnixEpoch, LocalVersion: local, TargetVersion: target);
+
+        Assert.Equal(expected, ResourceCheckService.Describe(result));
     }
 }

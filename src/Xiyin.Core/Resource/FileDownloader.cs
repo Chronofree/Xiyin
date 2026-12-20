@@ -2,6 +2,7 @@
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using Xiyin.Core.Net;
 
 namespace Xiyin.Core.Resource;
 
@@ -40,6 +41,7 @@ public sealed class FileDownloader
         AutomaticDecompression = DecompressionMethods.None,
         ConnectTimeout = TimeSpan.FromSeconds(15),
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        ConnectCallback = FastConnector.Shared.ConnectAsync,
     })
     {
         Timeout = Timeout.InfiniteTimeSpan,
@@ -52,12 +54,75 @@ public sealed class FileDownloader
         string targetRoot,
         TransferProgress progress,
         CancellationToken cancellationToken,
-        int parallelism = DefaultParallelism) =>
-        Parallel.ForEachAsync(
+        int parallelism = DefaultParallelism,
+        DownloadResume? resume = null)
+    {
+        var shared = resume ?? new DownloadResume();
+        return Parallel.ForEachAsync(
             files,
             new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = cancellationToken },
             async (file, token) => await DownloadAsync(
-                file, baseUrl, cdns, ResourcePaths.Resolve(targetRoot, file.Dest), progress, token));
+                file, baseUrl, cdns, ResourcePaths.Resolve(targetRoot, file.Dest), progress, token, shared));
+    }
+
+    // 未完成的分块文件的总大小，续传前要核对这么多
+    public static long PartialBytes(IEnumerable<ResourceFile> files, string targetRoot) =>
+        files
+            .Where(f => f.Chunks.Count > 0)
+            .Where(f =>
+            {
+                var target = ResourcePaths.Resolve(targetRoot, f.Dest);
+                return !IsComplete(f, target) && File.Exists(target + PartSuffix);
+            })
+            .Sum(f => f.Size);
+
+    // 续传前核对已下载的部分：完整的文件按大小算，未完成的分块文件逐块核对；返回已有的字节数，核对进度记在 progress
+    public async Task<long> InspectAsync(
+        IReadOnlyList<ResourceFile> files,
+        string targetRoot,
+        DownloadResume resume,
+        TransferProgress progress,
+        CancellationToken cancellationToken,
+        int parallelism = DefaultParallelism)
+    {
+        long existing = 0;
+        await Parallel.ForEachAsync(
+            files,
+            new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = cancellationToken },
+            async (file, token) =>
+            {
+                var target = ResourcePaths.Resolve(targetRoot, file.Dest);
+                if (IsComplete(file, target))
+                {
+                    if (resume.TryCountFile(target))
+                    {
+                        Interlocked.Add(ref existing, file.Size);
+                    }
+
+                    return;
+                }
+
+                var partPath = target + PartSuffix;
+                if (file.Chunks.Count == 0 || !File.Exists(partPath) || !resume.BeginInspect(target))
+                {
+                    return;
+                }
+
+                await using var stream = FileHash.OpenRead(partPath);
+                for (var i = 0; i < file.Chunks.Count; i++)
+                {
+                    var chunk = file.Chunks[i];
+                    var intact = chunk.End < stream.Length
+                        && await FileHash.Md5Async(stream, chunk.Start, chunk.Length, token) == chunk.Md5;
+                    progress.AddExisting(chunk.Length);
+                    if (intact && resume.TryCountChunk(target, i))
+                    {
+                        Interlocked.Add(ref existing, chunk.Length);
+                    }
+                }
+            });
+        return existing;
+    }
 
     public async Task DownloadAsync(
         ResourceFile file,
@@ -65,12 +130,19 @@ public sealed class FileDownloader
         CdnPool cdns,
         string targetPath,
         TransferProgress progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DownloadResume? resume = null)
     {
+        resume ??= new DownloadResume();
+
         // 目标文件只会在核对通过后出现，大小对就当作已完成
-        if (File.Exists(targetPath) && new FileInfo(targetPath).Length == file.Size)
+        if (IsComplete(file, targetPath))
         {
-            progress.AddExisting(file.Size);
+            if (resume.TryCountFile(targetPath))
+            {
+                progress.AddExisting(file.Size);
+            }
+
             return;
         }
 
@@ -83,7 +155,7 @@ public sealed class FileDownloader
             {
                 if (file.Chunks.Count > 0)
                 {
-                    await DownloadChunkedAsync(file, url, targetPath, progress, cancellationToken);
+                    await DownloadChunkedAsync(file, url, targetPath, progress, resume, cancellationToken);
                 }
                 else
                 {
@@ -137,11 +209,17 @@ public sealed class FileDownloader
         }
     }
 
+    // 已计入的块直接跳过；同一个文件只在第一次进入时核对已有的块，重试时不再核对
     private async Task DownloadChunkedAsync(
-        ResourceFile file, string url, string targetPath, TransferProgress progress, CancellationToken cancellationToken)
+        ResourceFile file,
+        string url,
+        string targetPath,
+        TransferProgress progress,
+        DownloadResume resume,
+        CancellationToken cancellationToken)
     {
         var partPath = targetPath + PartSuffix;
-        var resumed = File.Exists(partPath);
+        var checkExisting = resume.BeginInspect(targetPath) && File.Exists(partPath);
 
         await using (var output = new FileStream(partPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, BufferSize, true))
         {
@@ -150,15 +228,23 @@ public sealed class FileDownloader
                 output.SetLength(file.Size);
             }
 
-            foreach (var chunk in file.Chunks)
+            for (var i = 0; i < file.Chunks.Count; i++)
             {
-                if (resumed && await FileHash.Md5Async(output, chunk.Start, chunk.Length, cancellationToken) == chunk.Md5)
+                var chunk = file.Chunks[i];
+                if (resume.IsChunkCounted(targetPath, i))
                 {
+                    continue;
+                }
+
+                if (checkExisting && await FileHash.Md5Async(output, chunk.Start, chunk.Length, cancellationToken) == chunk.Md5)
+                {
+                    resume.TryCountChunk(targetPath, i);
                     progress.AddExisting(chunk.Length);
                     continue;
                 }
 
                 await DownloadChunkAsync(chunk, url, output, progress, cancellationToken);
+                resume.TryCountChunk(targetPath, i);
             }
         }
 
@@ -244,6 +330,9 @@ public sealed class FileDownloader
             progress.AddDownloaded(read);
         }
     }
+
+    private static bool IsComplete(ResourceFile file, string targetPath) =>
+        File.Exists(targetPath) && new FileInfo(targetPath).Length == file.Size;
 
     private static void TryDelete(string path)
     {

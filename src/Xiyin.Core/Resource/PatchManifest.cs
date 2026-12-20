@@ -8,15 +8,28 @@ public sealed record PatchFile(ResourceFile File, string? FromFolder);
 // 一组补丁：Diff 用游戏目录里的 Sources 合成出 Targets
 public sealed record PatchGroup(string Diff, IReadOnlyList<ResourceFile> Sources, IReadOnlyList<ResourceFile> Targets);
 
+// MinimalExcludes：精简模式跳过的路径前缀
 public sealed record PatchManifest(
     IReadOnlyList<PatchFile> Files,
     IReadOnlyList<string> DeleteFiles,
-    IReadOnlyList<PatchGroup> Groups)
+    IReadOnlyList<PatchGroup> Groups,
+    IReadOnlyList<string> MinimalExcludes)
 {
     public IEnumerable<PatchFile> DiffFiles => Files.Where(f => Groups.Any(g => g.Diff == f.File.Dest));
 
     // 不属于任何一组的文件，下载后直接放进游戏目录
     public IEnumerable<PatchFile> WholeFiles => Files.Where(f => Groups.All(g => g.Diff != f.File.Dest));
+
+    public bool IsSkipped(string dest, ResourceMode mode) =>
+        mode == ResourceMode.Minimal
+        && MinimalExcludes.Any(prefix => dest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+    // 目标文件全部被跳过的组才跳过
+    public IEnumerable<PatchGroup> GroupsFor(ResourceMode mode) =>
+        Groups.Where(g => !g.Targets.All(t => IsSkipped(t.Dest, mode)));
+
+    public IEnumerable<PatchFile> WholeFilesFor(ResourceMode mode) =>
+        WholeFiles.Where(f => !IsSkipped(f.File.Dest, mode));
 }
 
 public static class PatchManifestParser
@@ -78,7 +91,7 @@ public static class PatchManifestParser
                 }
             }
 
-            return new PatchManifest(files, deletes, groups);
+            return new PatchManifest(files, deletes, groups, MinimalExcludesOf(root));
         }
         catch (JsonException)
         {
@@ -96,6 +109,32 @@ public static class PatchManifestParser
                 if (ResourceFileList.ParseFile(item) is { } file)
                 {
                     result.Add(file);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // tagGroups.min.exclude_prefixes
+    private static List<string> MinimalExcludesOf(JsonElement root)
+    {
+        var result = new List<string>();
+        if (root.TryGetProperty("tagGroups", out var tags)
+            && tags.ValueKind == JsonValueKind.Object
+            && tags.TryGetProperty("min", out var min)
+            && min.ValueKind == JsonValueKind.Object
+            && min.TryGetProperty("exclude_prefixes", out var list)
+            && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in list.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String
+                    && item.GetString() is { Length: > 0 } prefix
+                    && !prefix.Contains("..", StringComparison.Ordinal)
+                    && !Path.IsPathRooted(prefix))
+                {
+                    result.Add(prefix.Replace('\\', '/'));
                 }
             }
         }

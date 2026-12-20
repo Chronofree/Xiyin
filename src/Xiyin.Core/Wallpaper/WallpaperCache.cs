@@ -9,6 +9,23 @@ namespace Xiyin.Core.Wallpaper;
 /// </summary>
 public sealed class WallpaperCache(HttpClient http, string directory)
 {
+    // 子文件夹里的缓存：清理和查找都只管自己的文件夹，互不影响
+    public WallpaperCache Subfolder(string name) => new(http, Path.Combine(directory, name));
+
+    // 缓存里最新的一个文件，离线启动时用
+    public string? FindLatest()
+    {
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        return Directory.GetFiles(directory)
+            .Where(file => !file.EndsWith(".download", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+    }
+
     public string? TryGetCached(string url)
     {
         var path = PathFor(url);

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.UI.Windowing;
 using Microsoft.Windows.System.Power;
 using Xiyin.Core.Game;
@@ -37,7 +36,6 @@ public sealed partial class MainWindow
         }
 
         _lastVideo = (video, action);
-        Debug.WriteLine($"[汐音·视频] {action}：{conditions}");
 
         Wallpaper.SetVideo(video);
         Wallpaper.UpdateVideo(action);

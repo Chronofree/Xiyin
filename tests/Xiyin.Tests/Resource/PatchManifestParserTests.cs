@@ -80,6 +80,27 @@ public sealed class PatchManifestParserTests
             manifest.DeleteFiles);
     }
 
+    [Fact]
+    public void 精简模式_跳过目标全在排除路径下的组()
+    {
+        var manifest = PatchManifestParser.Parse(Json)!;
+
+        Assert.Equal(new[] { "Client/Saved/Resources/" }, manifest.MinimalExcludes);
+        Assert.Equal(2, manifest.GroupsFor(ResourceMode.Full).Count());
+        Assert.Equal("3.7.1_3.8.0_group_11_1793345393696.krpdiff", manifest.GroupsFor(ResourceMode.Minimal).Single().Diff);
+        Assert.Single(manifest.WholeFilesFor(ResourceMode.Minimal));
+        Assert.False(manifest.IsSkipped("Client/Saved/Resources/x.pak", ResourceMode.Full));
+    }
+
+    [Fact]
+    public void 没有精简标记_精简和全量一样()
+    {
+        var manifest = PatchManifestParser.Parse(Json.Replace("\"tagGroups\"", "\"otherTags\"", StringComparison.Ordinal))!;
+
+        Assert.Empty(manifest.MinimalExcludes);
+        Assert.Equal(2, manifest.GroupsFor(ResourceMode.Minimal).Count());
+    }
+
     [Theory]
     [InlineData("不是 JSON")]
     [InlineData("""{"deleteFiles":[]}""")]

@@ -18,7 +18,8 @@ public sealed class ResourceCheckJsonTests
             [
                 new PackPlan("common", "3.7.1", "3.8.0", true, 9123456789, 7285603441),
                 new PackPlan("uhd", "3.7.1", "3.8.0", false, 66870965809, 66870965809),
-            ]);
+            ],
+            new MinimalSizes(5000000000, 6000000000));
 
         var parsed = ResourceCheckJson.Parse(ResourceCheckJson.Write(original))!;
 
@@ -28,6 +29,7 @@ public sealed class ResourceCheckJsonTests
         Assert.Equal(original.LocalVersion, parsed.LocalVersion);
         Assert.Equal(original.TargetVersion, parsed.TargetVersion);
         Assert.Equal(original.PackPlans, parsed.PackPlans);
+        Assert.Equal(original.Minimal, parsed.Minimal);
     }
 
     [Fact]
@@ -39,6 +41,7 @@ public sealed class ResourceCheckJsonTests
         Assert.Equal(ResourceCheckState.GameNotFound, parsed.State);
         Assert.Null(parsed.Bundle);
         Assert.Empty(parsed.PackPlans);
+        Assert.Null(parsed.Minimal);
     }
 
     [Theory]

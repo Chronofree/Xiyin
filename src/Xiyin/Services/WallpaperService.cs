@@ -2,6 +2,7 @@
 using Windows.Graphics.Imaging;
 using Windows.Media.Editing;
 using Windows.Storage;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Storage;
 using Xiyin.Core.Theming;
 using Xiyin.Core.Wallpaper;
@@ -20,6 +21,8 @@ public sealed class WallpaperService(
 {
     private const uint AccentSampleWidth = 64;
 
+    private const string SloganFolder = "slogan";
+
     private int _version;
 
     public event EventHandler<string?>? ImageChanged;
@@ -28,11 +31,18 @@ public sealed class WallpaperService(
 
     public event EventHandler<RgbColor?>? AccentChanged;
 
+    public event EventHandler<string?>? SloganChanged;
+
     public string? CurrentImagePath { get; private set; }
 
     public string? CurrentVideoPath { get; private set; }
 
     public RgbColor? CurrentAccent { get; private set; }
+
+    public string? CurrentSloganPath { get; private set; }
+
+    // 标题图单独放在子文件夹，不和第一帧、视频混在一起
+    private WallpaperCache SloganCache => cache.Subfolder(SloganFolder);
 
     public event EventHandler? ManualPauseChanged;
 
@@ -50,17 +60,21 @@ public sealed class WallpaperService(
         ManualPauseChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => RefreshCoreAsync(failures: 0);
+
+    // failures：取官方壁纸已经连续失败的次数
+    private async Task RefreshCoreAsync(int failures)
     {
         var version = ++_version;
         var options = settings.Get();
 
         var officialImage = FindCachedOfficial(WallpaperFormats.IsImage);
         var officialVideo = FindCachedOfficial(WallpaperFormats.IsVideo);
+        var officialSlogan = SloganCache.FindLatest();
         var customVideo = UsableCustomVideo(options);
         var customFrame = customVideo is null ? null : ExistingCustomFrame(customVideo);
 
-        Show(options, officialImage, officialVideo, customFrame);
+        Show(options, officialImage, officialVideo, customFrame, officialSlogan);
 
         if (customVideo is not null && customFrame is null)
         {
@@ -70,7 +84,7 @@ public sealed class WallpaperService(
                 return;
             }
 
-            Show(options, officialImage, officialVideo, customFrame);
+            Show(options, officialImage, officialVideo, customFrame, officialSlogan);
         }
 
         if (options.Source == WallpaperSource.Custom && IsUsableCustomFile(options.CustomPath))
@@ -79,14 +93,32 @@ public sealed class WallpaperService(
         }
 
         var current = await official.GetCurrentAsync();
-        if (version != _version || current?.ImageUrl is not { } imageUrl)
+        if (version != _version)
+        {
+            return;
+        }
+
+        if (current is null)
+        {
+            RetryLater(version, failures);
+            return;
+        }
+
+        if (current.ImageUrl is not { } imageUrl)
         {
             return;
         }
 
         var image = await cache.GetOrDownloadAsync(imageUrl);
-        if (version != _version || image is null)
+        if (version != _version)
         {
+            return;
+        }
+
+        if (image is null)
+        {
+            Log.Warning("壁纸", "第一帧下载失败");
+            RetryLater(version, failures);
             return;
         }
 
@@ -94,11 +126,32 @@ public sealed class WallpaperService(
         cache.DeleteAllExcept(new[] { current.ImageUrl, current.VideoUrl }.OfType<string>().ToArray());
 
         var video = current.VideoUrl is { } videoUrl ? cache.TryGetCached(videoUrl) : null;
-        Show(options, image, video, customFrame: null);
+        var slogan = current.SloganUrl is { } sloganUrl ? SloganCache.TryGetCached(sloganUrl) : null;
+        Show(options, image, video, customFrame: null, slogan);
+
+        if (slogan is null && current.SloganUrl is { } missing)
+        {
+            slogan = await SloganCache.GetOrDownloadAsync(missing);
+            if (version != _version)
+            {
+                return;
+            }
+
+            if (slogan is null)
+            {
+                Log.Warning("壁纸", "标题图下载失败，这次不显示");
+            }
+            else
+            {
+                Show(options, image, video, customFrame: null, slogan);
+            }
+        }
+
+        SloganCache.DeleteAllExcept(new[] { current.SloganUrl }.OfType<string>().ToArray());
 
         if (video is null && options.PlayVideo && current.VideoUrl is { } url)
         {
-            Debug.WriteLine("[汐音·壁纸] 开始下载视频");
+            Log.Info("壁纸", "开始下载视频");
             var watch = Stopwatch.StartNew();
 
             video = await cache.GetOrDownloadAsync(url);
@@ -109,12 +162,35 @@ public sealed class WallpaperService(
 
             if (video is null)
             {
-                Debug.WriteLine($"[汐音·壁纸] 视频下载失败，用时 {watch.ElapsedMilliseconds} 毫秒，暂时只显示第一帧");
+                Log.Warning("壁纸", $"视频下载失败，用时 {watch.ElapsedMilliseconds} 毫秒，暂时只显示第一帧");
                 return;
             }
 
-            Debug.WriteLine($"[汐音·壁纸] 视频已下载，{new FileInfo(video).Length / 1024 / 1024.0:0.0} MB，用时 {watch.ElapsedMilliseconds} 毫秒");
-            Show(options, image, video, customFrame: null);
+            Log.Info("壁纸", $"视频已下载，{new FileInfo(video).Length / 1024 / 1024.0:0.0} MB，用时 {watch.ElapsedMilliseconds} 毫秒");
+            Show(options, image, video, customFrame: null, slogan);
+        }
+    }
+
+    // 过一会儿再取一次；期间换了壁纸设置就不再重试
+    private void RetryLater(int version, int failures)
+    {
+        var next = failures + 1;
+        if (WallpaperRetry.DelayAfter(next) is not { } delay)
+        {
+            Log.Warning("壁纸", "多次没取到官方壁纸，等下次启动再试");
+            return;
+        }
+
+        Log.Info("壁纸", $"{delay.TotalMinutes:0} 分钟后再取官方壁纸");
+        _ = RetryAsync();
+
+        async Task RetryAsync()
+        {
+            await Task.Delay(delay);
+            if (version == _version)
+            {
+                await RefreshCoreAsync(next);
+            }
         }
     }
 
@@ -126,11 +202,23 @@ public sealed class WallpaperService(
 
     // ===== 显示 =====
 
-    private void Show(WallpaperOptions options, string? officialImage, string? officialVideo, string? customFrame)
+    private void Show(WallpaperOptions options, string? officialImage, string? officialVideo, string? customFrame, string? officialSlogan)
     {
-        var display = WallpaperSelector.Select(options, officialImage, officialVideo, customFrame, File.Exists);
+        var display = WallpaperSelector.Select(options, officialImage, officialVideo, customFrame, File.Exists, officialSlogan);
         SetImage(display.ImagePath);
         SetVideo(display.VideoPath);
+        SetSlogan(display.SloganPath);
+    }
+
+    private void SetSlogan(string? path)
+    {
+        if (path == CurrentSloganPath)
+        {
+            return;
+        }
+
+        CurrentSloganPath = path;
+        SloganChanged?.Invoke(this, path);
     }
 
     private void SetImage(string? path)
@@ -154,7 +242,6 @@ public sealed class WallpaperService(
         }
 
         CurrentVideoPath = path;
-        Debug.WriteLine($"[汐音·壁纸] 视频：{(path is null ? "不播放" : Path.GetFileName(path))}");
         VideoChanged?.Invoke(this, path);
     }
 
@@ -206,14 +293,12 @@ public sealed class WallpaperService(
 
             // 只保留当前自选视频的第一帧
             VideoFrameCache.DeleteAllExcept(paths.VideoFrameCacheDirectory, framePath);
-
-            Debug.WriteLine($"[汐音·壁纸] 自选视频第一帧已取出：{Path.GetFileName(videoPath)}");
             return framePath;
         }
         catch (Exception ex)
         {
             // 视频损坏、格式不支持、缺少解码器
-            Debug.WriteLine($"[汐音·壁纸] 取自选视频第一帧失败：{ex.Message}");
+            Log.Warning("壁纸", "取自选视频第一帧失败", ex);
             try
             {
                 File.Delete(temp);
@@ -273,14 +358,12 @@ public sealed class WallpaperService(
                 ExifOrientationMode.IgnoreExifOrientation,
                 ColorManagementMode.DoNotColorManage);
 
-            var accent = AccentExtractor.Extract(pixelData.DetachPixelData());
-            Debug.WriteLine($"[汐音·壁纸] 取色 {accent?.ToHex() ?? "无（整张图偏灰）"}：{Path.GetFileName(path)}");
-            return accent;
+            return AccentExtractor.Extract(pixelData.DetachPixelData());
         }
         catch (Exception ex)
         {
             // 文件被删、被占用、格式不支持
-            Debug.WriteLine($"[汐音·壁纸] 取色失败：{ex.Message}");
+            Log.Warning("壁纸", "取色失败", ex);
             return null;
         }
     }

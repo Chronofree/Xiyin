@@ -1,4 +1,6 @@
-﻿namespace Xiyin.Core.Resource;
+﻿using Xiyin.Core.Logging;
+
+namespace Xiyin.Core.Resource;
 
 // 一个资源任务：继续时整个重新执行，已完成的文件由任务自己跳过
 public sealed record ResourceJob(
@@ -22,6 +24,14 @@ public sealed class ResourceTaskContext(TimeProvider time, Action onStageChanged
         Stage = stage;
         onStageChanged();
     }
+
+    // 恢复上次暂停时的阶段和进度，只用于显示，不触发通知
+    public void Restore(ResourceStage stage, long totalBytes, long doneBytes)
+    {
+        Transfer = new TransferProgress(totalBytes, time);
+        Transfer.AddExisting(doneBytes);
+        Stage = stage;
+    }
 }
 
 public interface IResourceTaskRunner
@@ -43,12 +53,17 @@ public interface IResourceTaskRunner
     // 停止并清除任务
     void Cancel();
 
+    // 恢复上次退出时暂停的任务，状态为已暂停；已有任务时返回 false
+    bool Restore(ResourceJob job, ResourceStage stage, long doneBytes, long totalBytes);
+
     // 等当前这次执行结束（测试和退出时用）
     Task WaitAsync();
 }
 
 public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
 {
+    private const string Category = "资源";
+
     private readonly object _lock = new();
     private ResourceJob? _job;
     private ResourceTaskContext? _context;
@@ -95,6 +110,7 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
             BeginLocked();
         }
 
+        Log.Info(Category, $"开始 {Describe(job)}");
         Changed?.Invoke();
         return true;
     }
@@ -112,6 +128,7 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
 
     public bool Resume()
     {
+        ResourceJob job;
         lock (_lock)
         {
             if (_job is null || _status is not (ResourceTaskStatus.Paused or ResourceTaskStatus.Failed))
@@ -119,7 +136,31 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
                 return false;
             }
 
+            job = _job;
             BeginLocked();
+        }
+
+        Log.Info(Category, $"继续 {Describe(job)}");
+        Changed?.Invoke();
+        return true;
+    }
+
+    public bool Restore(ResourceJob job, ResourceStage stage, long doneBytes, long totalBytes)
+    {
+        lock (_lock)
+        {
+            if (_job is not null)
+            {
+                return false;
+            }
+
+            _job = job;
+            _context = new ResourceTaskContext(time, () => Changed?.Invoke());
+            _context.Restore(stage, totalBytes, doneBytes);
+            _status = ResourceTaskStatus.Paused;
+            _cancelRequested = false;
+            _error = ResourceError.None;
+            _errorDetail = null;
         }
 
         Changed?.Invoke();
@@ -136,6 +177,7 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
                 return;
             }
 
+            Log.Info(Category, $"取消 {Describe(_job)}");
             if (_status == ResourceTaskStatus.Running)
             {
                 _cancelRequested = true;
@@ -161,6 +203,8 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
             return _running;
         }
     }
+
+    private static string Describe(ResourceJob job) => $"{job.Operation} {job.TargetVersion}".TrimEnd();
 
     private void BeginLocked()
     {
@@ -194,6 +238,12 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
             status = ResourceTaskStatus.Failed;
             error = ResourceErrors.Classify(e);
             detail = (e as ResourceTaskException)?.Detail;
+            Log.Warning(Category, $"{Describe(job)} 出错：{error} {detail}".TrimEnd(), e);
+        }
+
+        if (status != ResourceTaskStatus.Failed)
+        {
+            Log.Info(Category, $"{Describe(job)} {(status == ResourceTaskStatus.Completed ? "完成" : "已停止")}");
         }
 
         lock (_lock)

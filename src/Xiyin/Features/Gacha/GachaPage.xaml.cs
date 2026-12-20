@@ -123,8 +123,9 @@ public sealed partial class GachaPage : Page
     private void BeginnerItem_Click(object sender, RoutedEventArgs e) =>
         ViewModel.SetShowBeginnerPools(!ViewModel.ShowBeginnerPools);
 
-    private void SkipFirstItem_Click(object sender, RoutedEventArgs e) =>
-        ViewModel.SetSkipFirstFiveStar(!ViewModel.SkipFirstFiveStar);
+    // 切换卡池时开关跟着变也会触发这里，值相同就不处理
+    private void SkipFirstSwitch_Toggled(object sender, RoutedEventArgs e) =>
+        ViewModel.SetSkipFirstFiveStar(SkipFirstSwitch.IsOn);
 
     private void Retry_Click(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 

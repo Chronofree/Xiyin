@@ -2,7 +2,7 @@
 
 namespace Xiyin.Core.Resource;
 
-// 从某个旧版本升级到这个资源包版本的补丁
+// 从某个旧版本升级到这个资源包版本的补丁；MaxFileSize 是合成出的最大单个文件
 public sealed record ResourcePatch(
     string FromVersion,
     string IndexFile,
@@ -10,7 +10,7 @@ public sealed record ResourcePatch(
     string BaseUrl,
     long Size,
     long UncompressedSize,
-    long? RequiredDiskSpace);
+    long? MaxFileSize);
 
 public sealed record ResourcePack(
     string Name,
@@ -185,8 +185,8 @@ public static class LauncherIndexParser
             return null;
         }
 
-        long? required = element.TryGetProperty("ext", out var ext) && ext.ValueKind == JsonValueKind.Object
-            ? LongOf(ext, "requiredDiskSpace")
+        long? maxFile = element.TryGetProperty("ext", out var ext) && ext.ValueKind == JsonValueKind.Object
+            ? LongOf(ext, "maxFileSize")
             : null;
 
         return new ResourcePatch(
@@ -196,7 +196,7 @@ public static class LauncherIndexParser
             baseUrl,
             LongOf(element, "size") ?? 0,
             LongOf(element, "unCompressSize") ?? 0,
-            required);
+            maxFile);
     }
 
     // 只收 https 地址，统一以 / 结尾

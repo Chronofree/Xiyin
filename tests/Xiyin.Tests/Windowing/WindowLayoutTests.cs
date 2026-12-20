@@ -32,21 +32,21 @@ public sealed class WindowLayoutTests
     }
 
     [Fact]
-    public void 默认尺寸_放不下_缩到工作区大小()
+    public void 默认尺寸_放不下_按16比9缩到工作区以内()
     {
-        Assert.Equal((1920, 1032), WindowLayout.DefaultSize(1.5, FrameWithoutCaption, Fhd));
+        Assert.Equal((1837, 1032), WindowLayout.DefaultSize(1.5, FrameWithoutCaption, Fhd));
     }
 
     [Fact]
-    public void 最小尺寸_150缩放_内容区1650乘930加上边框()
+    public void 最小尺寸_150缩放_内容区1650乘928加上边框()
     {
-        Assert.Equal((1674, 942), WindowLayout.MinimumSize(1.5, FrameWithoutCaption, Big));
+        Assert.Equal((1674, 940), WindowLayout.MinimumSize(1.5, FrameWithoutCaption, Big));
     }
 
     [Fact]
     public void 最小尺寸_不超过工作区()
     {
-        Assert.Equal((1920, 1032), WindowLayout.MinimumSize(2.0, FrameWithoutCaption, Fhd));
+        Assert.Equal((1837, 1032), WindowLayout.MinimumSize(2.0, FrameWithoutCaption, Fhd));
     }
 
     [Fact]
@@ -87,7 +87,13 @@ public sealed class WindowLayoutTests
     [Fact]
     public void 恢复_同一块显示器_原样恢复()
     {
-        Assert.Equal(new PixelRect(100, 80, 1400, 800), WindowLayout.Restore(Saved(100, 80, 1400, 800), [Main], NoFrame));
+        Assert.Equal(new PixelRect(100, 80, 1600, 900), WindowLayout.Restore(Saved(100, 80, 1600, 900), [Main], NoFrame));
+    }
+
+    [Fact]
+    public void 恢复_以前保存的不是16比9_按宽度改成16比9()
+    {
+        Assert.Equal(new PixelRect(100, 80, 1400, 788), WindowLayout.Restore(Saved(100, 80, 1400, 800), [Main], NoFrame));
     }
 
     [Fact]
@@ -119,18 +125,60 @@ public sealed class WindowLayoutTests
     [Fact]
     public void 恢复_比工作区大_缩到工作区大小()
     {
-        Assert.Equal(new PixelRect(0, 0, 1920, 1032), WindowLayout.Restore(Saved(0, 0, 3000, 1500), [Main], NoFrame));
+        Assert.Equal(new PixelRect(0, 0, 1834, 1032), WindowLayout.Restore(Saved(0, 0, 3000, 1500), [Main], NoFrame));
     }
 
     [Fact]
     public void 恢复_比最小尺寸小_放大到最小尺寸()
     {
-        Assert.Equal(new PixelRect(100, 100, 1100, 620), WindowLayout.Restore(Saved(100, 100, 800, 500), [Main], NoFrame));
+        Assert.Equal(new PixelRect(100, 100, 1100, 619), WindowLayout.Restore(Saved(100, 100, 800, 500), [Main], NoFrame));
     }
 
     [Fact]
     public void 恢复_跑出工作区左上角_推回来()
     {
         Assert.Equal(new PixelRect(0, 0, 1280, 720), WindowLayout.Restore(Saved(-300, -50, 1280, 720), [Main], NoFrame));
+    }
+
+    // ===== 拖动改大小时保持 16:9 =====
+
+    [Theory]
+    [InlineData(SizingEdge.Right)]
+    [InlineData(SizingEdge.Left)]
+    [InlineData(SizingEdge.BottomRight)]
+    [InlineData(SizingEdge.BottomLeft)]
+    public void 拖左右边或下方的角_按宽度算高度_上边不动(SizingEdge edge)
+    {
+        Assert.Equal(new PixelRect(100, 100, 1600, 900), WindowLayout.KeepRatio(new PixelRect(100, 100, 1600, 700), edge, NoFrame));
+    }
+
+    [Theory]
+    [InlineData(SizingEdge.TopLeft)]
+    [InlineData(SizingEdge.TopRight)]
+    public void 拖上方的角_按宽度算高度_下边不动(SizingEdge edge)
+    {
+        Assert.Equal(new PixelRect(100, -100, 1600, 900), WindowLayout.KeepRatio(new PixelRect(100, 100, 1600, 700), edge, NoFrame));
+    }
+
+    [Theory]
+    [InlineData(SizingEdge.Top)]
+    [InlineData(SizingEdge.Bottom)]
+    public void 拖上下边_按高度算宽度_左边不动(SizingEdge edge)
+    {
+        Assert.Equal(new PixelRect(100, 100, 1600, 900), WindowLayout.KeepRatio(new PixelRect(100, 100, 1300, 900), edge, NoFrame));
+    }
+
+    [Fact]
+    public void 有边框时_按内容区算16比9()
+    {
+        // 内容区 1600 宽 → 900 高，窗口再加上边框
+        Assert.Equal(new PixelRect(0, 0, 1624, 912), WindowLayout.KeepRatio(new PixelRect(0, 0, 1624, 960), SizingEdge.Right, FrameWithoutCaption));
+    }
+
+    [Fact]
+    public void 按高度算宽度时向下取整_高度不会超出()
+    {
+        Assert.Equal(1100, WindowLayout.ContentWidthFor(619));
+        Assert.Equal(619, WindowLayout.ContentHeightFor(1100));
     }
 }

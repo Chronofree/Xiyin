@@ -1,8 +1,8 @@
-﻿using System.Diagnostics;
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Xiyin.Core.Community;
+using Xiyin.Core.Logging;
 
 namespace Xiyin.Core.Gacha;
 
@@ -224,7 +224,7 @@ public sealed class GachaIconSource(HttpClient http, string indexPath, TimeProvi
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
         {
-            Debug.WriteLine($"[汐音·抽卡图标] 获取图鉴失败：{e.GetType().Name}");
+            Log.Warning("抽卡图标", "获取图鉴失败", e);
             return null;
         }
     }
@@ -274,7 +274,7 @@ public sealed class GachaIconSource(HttpClient http, string indexPath, TimeProvi
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Debug.WriteLine($"[汐音·抽卡图标] 保存索引失败：{e.GetType().Name}");
+            Log.Warning("抽卡图标", "保存索引失败", e);
         }
     }
 }

@@ -189,6 +189,26 @@ public sealed class HomeResourcePlannerTests
     }
 
     [Fact]
+    public void 全量放不下但精简放得下_可以开始_由选择框决定()
+    {
+        var check = Check(ResourceCheckState.PredownloadAvailable) with { Minimal = new MinimalSizes(4 * Gb, 6 * Gb) };
+        var decision = HomeResourcePlanner.OnButton(Plan(check), check, ResourceStaging.None, Ready with { FreeBytes = 5 * Gb });
+
+        Assert.Equal(HomeResourceStep.Start, decision.Step);
+    }
+
+    [Theory]
+    [InlineData(ResourceOperation.Predownload, false, false, true)]
+    [InlineData(ResourceOperation.Update, false, false, true)]
+    [InlineData(ResourceOperation.Update, true, false, false)]
+    [InlineData(ResourceOperation.Update, false, true, false)]
+    [InlineData(ResourceOperation.Repair, false, false, false)]
+    public void 开始前是否选模式(ResourceOperation operation, bool predownloaded, bool interrupted, bool asks)
+    {
+        Assert.Equal(asks, ResourceSpace.AsksMode(operation, new ResourceStaging(predownloaded, interrupted)));
+    }
+
+    [Fact]
     public void 点预下载_空间不够_打开资源管理页()
     {
         var check = Check(ResourceCheckState.PredownloadAvailable);
@@ -313,5 +333,19 @@ public sealed class HomeResourcePlannerTests
         Assert.Equal(43 * Gb, ResourceSpace.Needed(Check(ResourceCheckState.UpdateAvailable), ResourceStaging.None));
         Assert.Equal(29 * Gb, ResourceSpace.Needed(Check(ResourceCheckState.UpdateAvailable), Predownloaded));
         Assert.True(ResourceSpace.Enough(Check(ResourceCheckState.UpdateAvailable), ResourceStaging.None, null));
+    }
+
+    [Fact]
+    public void 需要的空间_按模式计算_没有精简大小时按全量()
+    {
+        var predownload = Check(ResourceCheckState.PredownloadAvailable) with { Minimal = new MinimalSizes(8 * Gb, 12 * Gb) };
+        var update = Check(ResourceCheckState.UpdateAvailable) with { Minimal = new MinimalSizes(8 * Gb, 12 * Gb) };
+
+        Assert.Equal(8 * Gb, ResourceSpace.Needed(predownload, ResourceStaging.None, ResourceMode.Minimal));
+        Assert.Equal(12 * Gb, ResourceSpace.Needed(update, ResourceStaging.None, ResourceMode.Minimal));
+        Assert.Equal(4 * Gb, ResourceSpace.Needed(update, new ResourceStaging(true, false, ResourceMode.Minimal)));
+        Assert.Equal(29 * Gb, ResourceSpace.Needed(update, Predownloaded, ResourceMode.Minimal));
+        Assert.Equal(43 * Gb, ResourceSpace.Needed(Check(ResourceCheckState.UpdateAvailable), ResourceStaging.None, ResourceMode.Minimal));
+        Assert.False(ResourceSpace.Enough(update, ResourceStaging.None, 10 * Gb, ResourceMode.Minimal));
     }
 }

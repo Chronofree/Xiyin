@@ -1,9 +1,9 @@
 ﻿using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Xiyin.Core.Logging;
 using Xiyin.Themes;
 
 namespace Xiyin.Features.Resource;
@@ -15,6 +15,7 @@ public sealed partial class ResourcePage : Page
     public ResourcePage()
     {
         InitializeComponent();
+        ViewModel.ChooseMode = (operation, check, free) => GameDialogs.ChooseModeAsync(XamlRoot, ActualTheme, operation, check, free);
 
         Loaded += (_, _) =>
         {
@@ -113,7 +114,7 @@ public sealed partial class ResourcePage : Page
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[汐音·资源] 确认框未能显示：{ex.Message}");
+            Log.Warning("资源", "确认框没能显示", ex);
             return false;
         }
     }

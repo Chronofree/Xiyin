@@ -1,4 +1,6 @@
-﻿using Xiyin.Core.Wallpaper;
+﻿using System.Diagnostics;
+using Xiyin.Core.Logging;
+using Xiyin.Core.Wallpaper;
 
 namespace Xiyin.Core.Resource;
 
@@ -29,6 +31,7 @@ public sealed class ResourceIndexSource : IResourceIndexSource
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(AttemptTimeout);
+            var watch = Stopwatch.StartNew();
 
             try
             {
@@ -38,6 +41,7 @@ public sealed class ResourceIndexSource : IResourceIndexSource
             catch (Exception e) when (!cancellationToken.IsCancellationRequested
                                       && e is HttpRequestException or OperationCanceledException or InvalidDataException)
             {
+                Log.Warning("资源", $"读取清单第 {attempt} 次失败，用时 {watch.ElapsedMilliseconds} 毫秒：{e.GetType().Name} {e.Message}");
                 if (attempt >= MaxAttempts)
                 {
                     return null;

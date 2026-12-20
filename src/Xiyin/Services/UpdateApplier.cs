@@ -1,6 +1,9 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
 using Xiyin.Core.AppUpdate;
+using Xiyin.Core.Gacha;
+using Xiyin.Core.Logging;
+using Xiyin.Core.Storage;
 
 namespace Xiyin.Services;
 
@@ -17,6 +20,9 @@ public static class UpdateApplier
             return 1;
         }
 
+        // 日志写到程序目录的 data 里，不是 _update
+        Log.Start(DataPaths.CreateDefault(request.AppDirectory).LogDirectory, LogRoles.Update, GachaTransfer.EntryVersion());
+        Log.Info("更新", $"等待 {request.WaitFor.Count} 个旧进程退出");
         foreach (var pid in request.WaitFor)
         {
             WaitForExit(pid);
@@ -26,14 +32,16 @@ public static class UpdateApplier
         try
         {
             AppUpdateInstaller.Apply(request.AppDirectory, AppUpdateInstaller.StagingOf(request.AppDirectory));
+            Log.Info("更新", "程序文件已替换");
         }
         catch (AppUpdateException e)
         {
-            Debug.WriteLine($"[汐音·更新] 替换失败，已恢复：{e.InnerException?.Message}");
+            Log.Error("更新", "替换失败，已恢复", e);
             updated = false;
         }
 
         Start(request.AppDirectory, updated ? ApplyUpdateRequest.UpdatedArgument : ApplyUpdateRequest.FailedArgument);
+        Log.Shutdown();
         return updated ? 0 : 1;
     }
 
@@ -51,6 +59,7 @@ public static class UpdateApplier
             start.ArgumentList.Add(argument);
         }
 
+        Log.Info("更新", "启动新版本安装更新，汐音即将退出");
         Process.Start(start)?.Dispose();
         background.ExitAll();
     }

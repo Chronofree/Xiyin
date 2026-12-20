@@ -2,6 +2,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Xiyin.Core.AppUpdate;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Resource;
 using Xiyin.Core.Storage;
 using Xiyin.Features.About;
@@ -77,6 +78,7 @@ public sealed class AppUpdateCoordinator(
             }
 
             var check = await Task.Run(() => updates.CheckAsync());
+            LogCheck(check);
             Changed?.Invoke(this, EventArgs.Empty);
             if (updates.ShouldPrompt(check) && check.Release is { } release)
             {
@@ -85,7 +87,7 @@ public sealed class AppUpdateCoordinator(
         }
         catch (Exception e)
         {
-            Debug.WriteLine($"[汐音·更新] 启动时检查出错：{e.GetType().Name}");
+            Log.Warning("更新", "启动时检查出错", e);
         }
     }
 
@@ -93,6 +95,7 @@ public sealed class AppUpdateCoordinator(
     public async Task<AppUpdateCheck> CheckManuallyAsync()
     {
         var check = await Task.Run(() => updates.CheckAsync());
+        LogCheck(check);
         Changed?.Invoke(this, EventArgs.Empty);
         if (check is { State: AppUpdateState.Available, Release: { } release })
         {
@@ -120,20 +123,48 @@ public sealed class AppUpdateCoordinator(
                 ? "汐音所在的文件夹不能写入，无法自动更新，请到下载页面手动下载。"
                 : null;
 
-    public Task<string> DownloadAsync(AppRelease release, IProgress<long> progress, CancellationToken cancellationToken) =>
-        downloader.DownloadAsync(
-            release.Package!,
-            Path.Combine(paths.AppUpdateDirectory, AppVersions.Display(release.Version)),
-            progress,
-            cancellationToken);
+    public async Task<string> DownloadAsync(AppRelease release, IProgress<long> progress, CancellationToken cancellationToken)
+    {
+        var version = AppVersions.Display(release.Version);
+        Log.Info("更新", $"开始下载 {version}");
+        try
+        {
+            var zip = await downloader.DownloadAsync(
+                release.Package!,
+                Path.Combine(paths.AppUpdateDirectory, version),
+                progress,
+                cancellationToken);
+            Log.Info("更新", $"{version} 下载完成");
+            return zip;
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            Log.Warning("更新", $"{version} 下载失败", e);
+            throw;
+        }
+    }
 
     // 解压到 _update，存下更新说明，然后重启进入安装更新
     public async Task InstallAsync(AppRelease release, string zip)
     {
-        var staging = await Task.Run(() => AppUpdateInstaller.Stage(zip, AppContext.BaseDirectory));
-        updates.SaveNotes(release);
-        UpdateApplier.Launch(staging, background);
+        try
+        {
+            var staging = await Task.Run(() => AppUpdateInstaller.Stage(zip, AppContext.BaseDirectory));
+            Log.Info("更新", "更新包已解压");
+            updates.SaveNotes(release);
+            UpdateApplier.Launch(staging, background);
+        }
+        catch (Exception e)
+        {
+            Log.Warning("更新", "解压更新包失败", e);
+            throw;
+        }
     }
+
+    private static void LogCheck(AppUpdateCheck check) =>
+        Log.Info("更新", check.Release is { } release
+            ? $"检查结果：{check.State} {AppVersions.Display(release.Version)}"
+            : $"检查结果：{check.State}");
 
     public static void OpenPage(string? url) =>
         Process.Start(new ProcessStartInfo
@@ -192,7 +223,7 @@ public sealed class AppUpdateCoordinator(
         }
         catch (Exception e)
         {
-            Debug.WriteLine($"[汐音·更新] 对话框未能显示：{e.Message}");
+            Log.Warning("更新", "对话框没能显示", e);
             return ContentDialogResult.None;
         }
         finally

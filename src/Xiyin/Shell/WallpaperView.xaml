@@ -30,6 +30,13 @@
             </Border>
         </Grid>
 
+        <!-- 官方宣传标题图：整幅透明画布，和壁纸同样铺满居中，只在主页显示 -->
+        <Border x:Name="SloganLayer" Opacity="0">
+            <Border.Background>
+                <ImageBrush x:Name="SloganBrush" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center" />
+            </Border.Background>
+        </Border>
+
         <!-- 其他页面：模糊压暗 -->
         <Rectangle x:Name="Overlay" Fill="{ThemeResource XiyinWallpaperOverlayBrush}" Opacity="0" />
 

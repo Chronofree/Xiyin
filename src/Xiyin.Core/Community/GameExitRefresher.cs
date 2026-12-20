@@ -1,5 +1,5 @@
-﻿using System.Diagnostics;
-using Xiyin.Core.Game;
+﻿using Xiyin.Core.Game;
+using Xiyin.Core.Logging;
 
 namespace Xiyin.Core.Community;
 
@@ -32,7 +32,7 @@ public sealed class GameExitRefresher(IGameWatcher watcher, ICommunityAccountSto
         }
         catch (Exception e)
         {
-            Debug.WriteLine($"[汐音·账号信息] 游戏退出后刷新失败：{e.GetType().Name}");
+            Log.Warning("账号信息", $"游戏退出后刷新失败：{e.GetType().Name}");
             return null;
         }
     }

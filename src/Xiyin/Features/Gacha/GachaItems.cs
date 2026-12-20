@@ -19,6 +19,7 @@ public sealed partial class PoolCardItem : ObservableObject
         PityText = $"/{stats.Pool.FiveStarPity}";
         Hint = GachaText.PoolHint(stats);
         IsGuaranteedNext = stats.NextIsGuaranteed;
+        SkipsFirstFiveStar = stats.SkipsFirstFiveStar;
         Fill = new GridLength(stats.PityProgress, GridUnitType.Star);
         Rest = new GridLength(1 - stats.PityProgress, GridUnitType.Star);
     }
@@ -39,6 +40,8 @@ public sealed partial class PoolCardItem : ObservableObject
     public bool IsGuaranteedNext { get; }
 
     public bool IsNotGuaranteedNext => !IsGuaranteedNext;
+
+    public bool SkipsFirstFiveStar { get; }
 
     public GridLength Fill { get; }
 

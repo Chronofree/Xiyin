@@ -32,16 +32,16 @@ public sealed class LauncherIndexParserTests
     }
 
     [Fact]
-    public void 读出补丁_所需空间没写时为空()
+    public void 读出补丁_最大文件没写时为空()
     {
         var common = LauncherIndexParser.Parse(ResourceSamples.Index)!.Current.Packs["common"];
 
         Assert.Equal(2, common.Patches.Count);
-        Assert.Null(common.PatchFrom("3.0.0")!.RequiredDiskSpace);
+        Assert.Null(common.PatchFrom("3.0.0")!.MaxFileSize);
 
         var patch = common.PatchFrom("3.7.1")!;
         Assert.Equal(9123456789, patch.Size);
-        Assert.Equal(7285603441, patch.RequiredDiskSpace);
+        Assert.Equal(1503111455, patch.MaxFileSize);
         Assert.Equal("g/3.8.0/common/3.7.1/resources", patch.BaseUrl);
         Assert.Null(common.PatchFrom("3.6.0"));
     }

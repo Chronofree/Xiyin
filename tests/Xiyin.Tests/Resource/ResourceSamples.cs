@@ -68,11 +68,11 @@ public static class ResourceSamples
           "resourcePacks": {
             "common": {
               "version": "3.9.0", "indexFile": "g/3.9.0/common/indexFile.json", "baseUrl": "g/3.9.0/zip/", "size": 43000000000, "unCompressSize": 43000000000,
-              "patchConfig": [{"version": "3.8.0", "indexFile": "g/3.9.0/common/3.8.0/indexFile.json", "baseUrl": "g/3.9.0/common/3.8.0/resources", "size": 1000, "unCompressSize": 43000000000, "ext": {"requiredDiskSpace": 3000}}]
+              "patchConfig": [{"version": "3.8.0", "indexFile": "g/3.9.0/common/3.8.0/indexFile.json", "baseUrl": "g/3.9.0/common/3.8.0/resources", "size": 1000, "unCompressSize": 43000000000, "ext": {"requiredDiskSpace": 3000, "maxFileSize": 3000}}]
             },
             "uhd": {
               "version": "3.9.0", "indexFile": "g/3.9.0/uhd/indexFile.json", "baseUrl": "g/3.9.0/zip/", "size": 67000000000, "unCompressSize": 67000000000,
-              "patchConfig": [{"version": "3.8.0", "indexFile": "g/3.9.0/uhd/3.8.0/indexFile.json", "baseUrl": "g/3.9.0/uhd/3.8.0/resources", "size": 2000, "unCompressSize": 67000000000, "ext": {"requiredDiskSpace": 5000}}]
+              "patchConfig": [{"version": "3.8.0", "indexFile": "g/3.9.0/uhd/3.8.0/indexFile.json", "baseUrl": "g/3.9.0/uhd/3.8.0/resources", "size": 2000, "unCompressSize": 67000000000, "ext": {"requiredDiskSpace": 5000, "maxFileSize": 5000}}]
             }
           }
         }

@@ -1,6 +1,6 @@
-﻿using System.Diagnostics;
-using Windows.Foundation;
+﻿using Windows.Foundation;
 using Windows.Graphics.Imaging;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Screenshot;
 using Xiyin.Core.Storage;
 
@@ -65,7 +65,7 @@ public sealed class ThumbnailService(DataPaths paths, TimeProvider time)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Debug.WriteLine($"[汐音·截图] 清理缩略图失败：{e.Message}");
+            Log.Warning("截图", "清理缩略图失败", e);
         }
     });
 
@@ -118,7 +118,7 @@ public sealed class ThumbnailService(DataPaths paths, TimeProvider time)
         catch (Exception e)
         {
             // 文件正在写入、被占用、格式不支持
-            Debug.WriteLine($"[汐音·截图] 生成缩略图失败：{Path.GetFileName(source)}：{e.Message}");
+            Log.Warning("截图", $"生成缩略图失败：{Path.GetFileName(source)}", e);
             TryDelete(temp);
             return false;
         }

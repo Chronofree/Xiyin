@@ -1,4 +1,6 @@
-﻿using Xiyin.Core.Game;
+﻿using System.Diagnostics;
+using Xiyin.Core.Game;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Resource;
@@ -15,11 +17,13 @@ public interface IResourceCheckService
     Task<ResourceCheckResult> CheckAsync(CancellationToken cancellationToken = default);
 }
 
+// manifests 不为空时，有新版本或可以预下载就读补丁清单，算出精简模式的大小
 public sealed class ResourceCheckService(
     IGameInstallStore installs,
     ISettingStore settings,
     IResourceIndexSource source,
-    TimeProvider time) : IResourceCheckService
+    TimeProvider time,
+    IResourceManifestSource? manifests = null) : IResourceCheckService
 {
     public static readonly TimeSpan PageInterval = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan HomeInterval = TimeSpan.FromMinutes(30);
@@ -68,7 +72,9 @@ public sealed class ResourceCheckService(
     private async Task<ResourceCheckResult> RunAsync(CancellationToken cancellationToken)
     {
         await Task.Yield();
+        Log.Info("资源", "开始检查更新");
         var result = await EvaluateAsync(cancellationToken);
+        Log.Info("资源", Describe(result));
         settings.Set(SettingKeys.ResourceLastCheck, ResourceCheckJson.Write(result));
         lock (_lock)
         {
@@ -77,6 +83,21 @@ public sealed class ResourceCheckService(
         }
 
         return result;
+    }
+
+    // 日志里的一行结果；没有目标版本时只写当前版本
+    public static string Describe(ResourceCheckResult result)
+    {
+        var versions = (result.LocalVersion, result.TargetVersion) switch
+        {
+            ({ Length: > 0 } local, { Length: > 0 } target) => $" {local} → {target}",
+            ({ Length: > 0 } local, _) => $"（当前 {local}）",
+            _ => "",
+        };
+
+        return $"检查更新：{result.State}{versions}"
+            + (result.PackPlans.Count > 0 ? $" · 下载约 {ResourceText.Size(result.DownloadBytes)}" : "")
+            + (result.Minimal is { } minimal ? $" · 精简约 {ResourceText.Size(minimal.DownloadBytes)}" : "");
     }
 
     private async Task<ResourceCheckResult> EvaluateAsync(CancellationToken cancellationToken)
@@ -93,9 +114,82 @@ public sealed class ResourceCheckService(
             return new ResourceCheckResult(ResourceCheckState.BundleUnknown, time.GetUtcNow(), names);
         }
 
+        var watch = Stopwatch.StartNew();
         var index = await source.GetAsync(cancellationToken);
-        return index is null
-            ? new ResourceCheckResult(ResourceCheckState.Failed, time.GetUtcNow(), names, localVersion)
-            : ResourceUpdatePlanner.Plan(index, info.Bundles, time.GetUtcNow());
+        var indexTime = watch.ElapsedMilliseconds;
+        if (index is null)
+        {
+            Log.Warning("资源", $"读取清单失败，用时 {indexTime} 毫秒");
+            return new ResourceCheckResult(ResourceCheckState.Failed, time.GetUtcNow(), names, localVersion);
+        }
+
+        var result = ResourceUpdatePlanner.Plan(index, info.Bundles, time.GetUtcNow());
+        if (Reusable(result) is { } cached)
+        {
+            Log.Info("资源", $"读取清单用时 {indexTime} 毫秒，补丁没变，沿用上次的精简大小");
+            return result with { Minimal = cached };
+        }
+
+        watch.Restart();
+        var minimal = await MinimalOfAsync(result, index, info.Bundles, cancellationToken);
+        Log.Info("资源", $"读取清单用时 {indexTime} 毫秒，补丁清单用时 {watch.ElapsedMilliseconds} 毫秒");
+        return result with { Minimal = minimal };
+    }
+
+    // 补丁清单不会变：状态、目标版本和各资源包的补丁都和上次一样时，沿用上次算好的精简大小
+    private MinimalSizes? Reusable(ResourceCheckResult result) =>
+        Last is { Minimal: { } minimal } last
+        && last.State == result.State
+        && last.TargetVersion == result.TargetVersion
+        && last.PackPlans.SequenceEqual(result.PackPlans)
+            ? minimal
+            : null;
+
+    // 读不到补丁清单、或者都没有精简标记时为 null；没有补丁的资源包按完整大小算
+    private async Task<MinimalSizes?> MinimalOfAsync(
+        ResourceCheckResult result, LauncherIndex index, IReadOnlyList<ResourceBundle> bundles, CancellationToken cancellationToken)
+    {
+        var release = result.State switch
+        {
+            ResourceCheckState.UpdateAvailable => index.Current,
+            ResourceCheckState.PredownloadAvailable => index.Predownload,
+            _ => null,
+        };
+        if (manifests is null || release is null || InstalledPacks.Resolve(release, bundles) is not { } installed)
+        {
+            return null;
+        }
+
+        // 各资源包的补丁清单同时读取
+        async Task<(long Download, long MaxFile, bool Marked)> SizeOfAsync(PackPlan plan)
+        {
+            var patch = plan.UsesPatch
+                ? installed.Packs.FirstOrDefault(p => p.Name == plan.Pack)?.PatchFrom(plan.FromVersion)
+                : null;
+            if (patch is null)
+            {
+                return (plan.DownloadBytes, 0, false);
+            }
+
+            var manifest = await manifests.GetPatchAsync(index.CdnUrls, patch.IndexFile, patch.IndexFileMd5, cancellationToken);
+            var (download, maxFile) = MinimalSizes.Of(manifest);
+            return (download, maxFile, manifest.MinimalExcludes.Count > 0);
+        }
+
+        (long Download, long MaxFile, bool Marked)[] sizes;
+        try
+        {
+            sizes = await Task.WhenAll(result.PackPlans.Select(SizeOfAsync));
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            Log.Warning("资源", "读取补丁清单失败，不显示精简大小", e);
+            return null;
+        }
+
+        var total = sizes.Sum(s => s.Download);
+        return sizes.Any(s => s.Marked)
+            ? new MinimalSizes(total, total + sizes.Select(s => s.MaxFile).DefaultIfEmpty().Max())
+            : null;
     }
 }

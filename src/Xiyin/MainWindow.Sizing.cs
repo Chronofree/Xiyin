@@ -1,15 +1,39 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
 using WinRT.Interop;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Windowing;
 
 namespace Xiyin;
 
-// 主窗口：窗口尺寸、位置和最小尺寸
+// 主窗口：窗口尺寸、位置和最小尺寸；拖动改大小时保持 16:9
 public sealed partial class MainWindow
 {
+    private const uint WmSizing = 0x0214;
+    private const uint WmEnterSizeMove = 0x0231;
+    private static readonly UIntPtr SizingSubclassId = 1;
+
+    private delegate IntPtr SubclassProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("comctl32.dll")]
+    private static extern bool SetWindowSubclass(IntPtr hwnd, SubclassProc proc, UIntPtr id, UIntPtr data);
+
+    [DllImport("comctl32.dll")]
+    private static extern bool RemoveWindowSubclass(IntPtr hwnd, SubclassProc proc, UIntPtr id);
+
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
@@ -31,7 +55,6 @@ public sealed partial class MainWindow
         {
             rect = new RectInt32(restored.X, restored.Y, restored.Width, restored.Height);
             _maximizeOnShow = saved.Maximized;
-            Debug.WriteLine($"[汐音·窗口] 恢复位置 {restored}，最大化 {saved.Maximized}");
         }
         else
         {
@@ -109,7 +132,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[汐音·窗口] 保存位置失败：{ex.Message}");
+            Log.Warning("窗口", "保存窗口位置失败", ex);
         }
     }
 
@@ -135,6 +158,52 @@ public sealed partial class MainWindow
             AppWindow.Size.Width - AppWindow.ClientSize.Width,
             AppWindow.Size.Height - AppWindow.ClientSize.Height,
             caption);
+    }
+
+    // ===== 拖动改大小时保持 16:9 =====
+
+    // 委托要一直留着，否则会被回收
+    private SubclassProc? _sizingProc;
+    private WindowFrame? _sizingFrame;
+
+    private void HookSizing()
+    {
+        _sizingProc = OnWindowMessage;
+        SetWindowSubclass(WindowNative.GetWindowHandle(this), _sizingProc, SizingSubclassId, UIntPtr.Zero);
+    }
+
+    private void UnhookSizing()
+    {
+        if (_sizingProc is not null)
+        {
+            RemoveWindowSubclass(WindowNative.GetWindowHandle(this), _sizingProc, SizingSubclassId);
+            _sizingProc = null;
+        }
+    }
+
+    private IntPtr OnWindowMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
+    {
+        if (message == WmEnterSizeMove)
+        {
+            // 开始拖动时记下边框大小，拖动过程中不变
+            _sizingFrame = Frame(WindowScale());
+        }
+        else if (message == WmSizing && lParam != IntPtr.Zero && Enum.IsDefined((SizingEdge)(int)wParam))
+        {
+            var native = Marshal.PtrToStructure<NativeRect>(lParam);
+            var rect = new PixelRect(native.Left, native.Top, native.Right - native.Left, native.Bottom - native.Top);
+            var kept = WindowLayout.KeepRatio(rect, (SizingEdge)(int)wParam, _sizingFrame ?? Frame(WindowScale()));
+            Marshal.StructureToPtr(new NativeRect
+            {
+                Left = kept.X,
+                Top = kept.Y,
+                Right = kept.X + kept.Width,
+                Bottom = kept.Y + kept.Height,
+            }, lParam, false);
+            return 1;
+        }
+
+        return DefSubclassProc(hwnd, message, wParam, lParam);
     }
 
     private PixelRect WorkArea()

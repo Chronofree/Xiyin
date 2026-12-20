@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -6,6 +5,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Windows.System.Power;
 using WinRT.Interop;
 using Xiyin.Core.Game;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Theming;
 using Xiyin.Core.Wallpaper;
 using Xiyin.Core.Windowing;
@@ -66,6 +66,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
         ApplyInitialSize();
+        HookSizing();
 
         RootGrid.Loaded += OnRootGridLoaded;
         Island.ItemInvoked += OnIslandItemInvoked;
@@ -79,6 +80,7 @@ public sealed partial class MainWindow : Window
         wallpaperService.VideoChanged += OnWallpaperVideoChanged;
         wallpaperService.ManualPauseChanged += OnManualPauseChanged;
         wallpaperService.AccentChanged += OnWallpaperAccentChanged;
+        wallpaperService.SloganChanged += OnWallpaperSloganChanged;
 
         gameWatcher.Changed += OnGameChanged;
 
@@ -101,11 +103,6 @@ public sealed partial class MainWindow : Window
 
         _xamlRoot = RootGrid.XamlRoot;
         _xamlRoot.Changed += OnXamlRootChanged;
-
-        Debug.WriteLine(
-            $"[汐音·窗口] 缩放 {_xamlRoot.RasterizationScale}；内容区 {RootGrid.ActualWidth}×{RootGrid.ActualHeight}；" +
-            $"外框 {AppWindow.Size.Width}×{AppWindow.Size.Height}；ClientSize {AppWindow.ClientSize.Width}×{AppWindow.ClientSize.Height}；" +
-            $"标题栏 {AppWindow.TitleBar.Height}");
     }
 
     private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) =>
@@ -169,7 +166,7 @@ public sealed partial class MainWindow : Window
 
         SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoSizeMoveActivate);
         SetWindowPos(hwnd, HwndNoTopmost, 0, 0, 0, 0, SwpNoSizeMoveActivate);
-        Debug.WriteLine("[汐音·窗口] 没有前台权限，显示在最上层");
+        Log.Info("窗口", "没有前台权限，显示在最上层");
     }
 
     public async Task<CloseAction?> AskCloseActionAsync()
@@ -201,7 +198,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[汐音·窗口] 关闭询问未能显示：{ex.Message}");
+            Log.Warning("窗口", "关闭询问没能显示", ex);
             return null;
         }
     }
@@ -215,11 +212,14 @@ public sealed partial class MainWindow : Window
 
         _released = true;
 
+        UnhookSizing();
+
         _themeService.Applied -= OnThemeApplied;
         _wallpaperService.ImageChanged -= OnWallpaperImageChanged;
         _wallpaperService.VideoChanged -= OnWallpaperVideoChanged;
         _wallpaperService.ManualPauseChanged -= OnManualPauseChanged;
         _wallpaperService.AccentChanged -= OnWallpaperAccentChanged;
+        _wallpaperService.SloganChanged -= OnWallpaperSloganChanged;
         _gameWatcher.Changed -= OnGameChanged;
         PowerManager.EnergySaverStatusChanged -= OnEnergySaverStatusChanged;
         AppWindow.Changed -= OnAppWindowChanged;
@@ -239,6 +239,8 @@ public sealed partial class MainWindow : Window
 
     private void OnWallpaperVideoChanged(object? sender, string? path) => UpdateVideo();
 
+    private void OnWallpaperSloganChanged(object? sender, string? path) => _ = Wallpaper.ShowSloganAsync(path);
+
     private void OnManualPauseChanged(object? sender, EventArgs e) => UpdateVideo();
 
     private void OnWallpaperAccentChanged(object? sender, RgbColor? accent) =>
@@ -246,7 +248,7 @@ public sealed partial class MainWindow : Window
 
     private void OnGameChanged(object? sender, GameEvent e)
     {
-        Debug.WriteLine($"[汐音·游戏] {e.Kind}：{e.Session}");
+        Log.Info("游戏", $"游戏会话 {e.Kind}");
         DispatcherQueue.TryEnqueue(UpdateVideo);
     }
 
@@ -257,6 +259,7 @@ public sealed partial class MainWindow : Window
         if (_wallpaperService.CurrentImagePath is { } path)
         {
             _ = Wallpaper.ShowAsync(path);
+            _ = Wallpaper.ShowSloganAsync(_wallpaperService.CurrentSloganPath);
         }
         else if (!_wallpaperRequested)
         {

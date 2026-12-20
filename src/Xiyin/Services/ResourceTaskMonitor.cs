@@ -8,7 +8,8 @@ namespace Xiyin.Services;
 public sealed class ResourceTaskMonitor(
     IResourceTaskClient client,
     IGameInstallStore installs,
-    IResourceCheckService checks)
+    IResourceCheckService checks,
+    IResourceModeRequests modes)
 {
     private DispatcherQueue? _dispatcher;
     private ResourceProgress? _last;
@@ -56,6 +57,13 @@ public sealed class ResourceTaskMonitor(
     {
         LastResult = null;
         return client.StartTaskAsync(operation, targetVersion);
+    }
+
+    // 预下载、更新：先把选的模式交给后台，任务开始时读取
+    public Task<bool> StartAsync(ResourceOperation operation, string targetVersion, ResourceMode mode)
+    {
+        modes.Set(targetVersion, mode);
+        return StartAsync(operation, targetVersion);
     }
 
     public Task<bool> PauseAsync() => client.PauseAsync();

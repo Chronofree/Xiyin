@@ -27,7 +27,8 @@ public sealed record GachaPoolStats(
     int FiftyFiftyLost,
     IReadOnlyList<int> UpPulls,
     DateTimeOffset? FirstTime,
-    DateTimeOffset? LastTime)
+    DateTimeOffset? LastTime,
+    bool SkipsFirstFiveStar = false)
 {
     public double? AveragePullsPerFiveStar =>
         FiveStars.Where(f => !f.Excluded).Select(f => f.Pulls).ToList() is { Count: > 0 } pulls ? pulls.Average() : null;
@@ -126,17 +127,19 @@ public static class GachaStats
             pool, records.Count, fiveStars.Count, fourStars, sinceFive, sinceFour, guaranteed, fiveStars, won, lost,
             upPulls,
             records.Count == 0 ? null : records[0].Time,
-            records.Count == 0 ? null : records[^1].Time);
+            records.Count == 0 ? null : records[^1].Time,
+            skipFirstFiveStar);
     }
 
+    // skipFirstFiveStar：按卡池类型决定是否不计第一个五星，不传时都计入
     public static IReadOnlyList<GachaPoolStats> ComputeAll(
         GachaCatalog catalog,
         IReadOnlyList<GachaRecord> records,
-        bool skipFirstFiveStar = false) =>
+        Func<int, bool>? skipFirstFiveStar = null) =>
         records
             .GroupBy(r => r.PoolType)
             .OrderBy(g => g.Key)
-            .Select(g => Compute(catalog.Find(g.Key), g.ToList(), catalog.StandardFiveStars, skipFirstFiveStar))
+            .Select(g => Compute(catalog.Find(g.Key), g.ToList(), catalog.StandardFiveStars, skipFirstFiveStar?.Invoke(g.Key) ?? false))
             .ToList();
 }
 

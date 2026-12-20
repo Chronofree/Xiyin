@@ -3,10 +3,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Xiyin.Core;
 using Xiyin.Core.Community;
+using Xiyin.Core.Gacha;
 using Xiyin.Core.Game;
 using Xiyin.Core.Lifecycle;
+using Xiyin.Core.Logging;
 using Xiyin.Core.PlayTime;
 using Xiyin.Core.Resource;
+using Xiyin.Core.Storage;
 
 namespace Xiyin.Background;
 
@@ -37,6 +40,8 @@ public static class BackgroundHost
             return 0;
         }
 
+        Log.Start(services.GetRequiredService<DataPaths>().LogDirectory, LogRoles.Background, GachaTransfer.EntryVersion());
+
         var controller = DispatcherQueueController.CreateOnCurrentThread();
         var queue = controller.DispatcherQueue;
         SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(queue));
@@ -58,7 +63,7 @@ public static class BackgroundHost
         {
             if (restore.ShouldRestore(e))
             {
-                Debug.WriteLine("[汐音·后台] 游戏已退出，恢复窗口");
+                Log.Info("后台", "游戏已退出，恢复窗口");
                 OpenWindow(restore: true);
             }
         });
@@ -71,7 +76,7 @@ public static class BackgroundHost
             {
                 if (restore.Collapsed(watcher.State == GameRunState.Running))
                 {
-                    Debug.WriteLine("[汐音·后台] 收起时游戏已不在运行，立即恢复");
+                    Log.Info("后台", "收起时游戏已不在运行，立即恢复");
                     OpenWindow(restore: true);
                 }
             });
@@ -141,18 +146,21 @@ public static class BackgroundHost
         tipTimer.Tick += (_, _) => UpdateTip();
         releaseTimer.Tick += (_, _) => ReleaseMemory();
         resources.Changed += () => queue.TryEnqueue(UpdateTip);
+        RestorePausedTask(services, resources);
         resourceServer.Start();
 
-        Debug.WriteLine("[汐音·后台] 已启动");
+        Log.Info("后台", "已启动");
         queue.RunEventLoop();
 
         tipTimer.Stop();
         releaseTimer.Stop();
         resourceServer.Dispose();
         StopResourceTask(resources);
+        services.GetRequiredService<PausedTaskStore>().Save(resources.Current);
         signTimer.Stop();
         playTime.SaveCurrent();
-        Debug.WriteLine("[汐音·后台] 已退出");
+        Log.Info("后台", "已退出");
+        Log.Shutdown();
         return 0;
     }
 
@@ -160,7 +168,7 @@ public static class BackgroundHost
     private static void ReleaseMemory()
     {
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        Debug.WriteLine("[汐音·资源] 任务结束，已整理内存");
+        Log.Info("资源", "任务结束，已整理内存");
     }
 
     // 退出前暂停任务，下次继续时已完成的部分不重做
@@ -174,8 +182,25 @@ public static class BackgroundHost
         resources.Pause();
         if (!resources.WaitAsync().Wait(ResourcePauseWait))
         {
-            Debug.WriteLine("[汐音·资源] 退出时任务没能及时暂停");
+            Log.Warning("资源", "退出时任务没能及时暂停");
         }
+    }
+
+    // 上次退出时暂停着的预下载或更新，恢复成“已暂停”，点继续时重新执行
+    private static void RestorePausedTask(IServiceProvider services, IResourceTaskRunner resources)
+    {
+        var store = services.GetRequiredService<PausedTaskStore>();
+        if (store.Take() is not { } task || !task.IsCurrent(services.GetRequiredService<IGameInstallStore>().Get()))
+        {
+            return;
+        }
+
+        var update = services.GetRequiredService<IResourceUpdateService>();
+        var job = task.Operation == ResourceOperation.Predownload
+            ? update.CreatePredownloadJob(task.TargetVersion)
+            : update.CreateUpdateJob(task.TargetVersion);
+        resources.Restore(job, task.Stage, task.DoneBytes, task.TotalBytes);
+        Log.Info("资源", $"已恢复上次暂停的 {task.Operation} {task.TargetVersion}");
     }
 
     private static async void RunSign(Func<Task> run)
@@ -186,7 +211,7 @@ public static class BackgroundHost
         }
         catch (Exception e)
         {
-            Debug.WriteLine($"[汐音·签到] 出错：{e.GetType().Name}");
+            Log.Warning("签到", "出错", e);
         }
     }
 

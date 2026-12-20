@@ -1,6 +1,8 @@
-﻿using System.IO.Compression;
+﻿using System.Diagnostics;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using Xiyin.Core.Logging;
 
 namespace Xiyin.Core.Resource;
 
@@ -33,6 +35,7 @@ public sealed class ResourceManifestSource(HttpClient http) : IResourceManifestS
         var error = ResourceError.Network;
         foreach (var cdn in cdns)
         {
+            var watch = Stopwatch.StartNew();
             try
             {
                 var bytes = Decompress(await http.GetByteArrayAsync(ResourceUrls.Build(cdn, "", indexFile), cancellationToken));
@@ -53,6 +56,7 @@ public sealed class ResourceManifestSource(HttpClient http) : IResourceManifestS
                                       && e is HttpRequestException or OperationCanceledException or InvalidDataException)
             {
                 // 换下一个服务器
+                Log.Warning("资源", $"从 {new Uri(cdn).Host} 读取 {Path.GetFileName(indexFile)} 失败，用时 {watch.ElapsedMilliseconds} 毫秒：{e.GetType().Name} {e.Message}");
             }
         }
 

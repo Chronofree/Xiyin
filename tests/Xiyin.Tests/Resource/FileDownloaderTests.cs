@@ -123,6 +123,72 @@ public sealed class FileDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task 分块中途出错重试_已下载的块不重复计数()
+    {
+        var calls = 0;
+        _server.Tamper = data =>
+        {
+            // 第二次请求（第二块）内容不对，之后正常
+            if (Interlocked.Increment(ref calls) != 2)
+            {
+                return data;
+            }
+
+            var copy = (byte[])data.Clone();
+            copy[1500] ^= 0xFF;
+            return copy;
+        };
+        var progress = NewProgress(_big.Length);
+
+        await Create().DownloadAsync(_bigFile, BaseUrl, _cdns, TargetOf(_bigFile), progress, default);
+
+        Assert.Equal(_big, File.ReadAllBytes(TargetOf(_bigFile)));
+        Assert.Equal(
+            new long?[] { 0, 1000, 1000, 2000 },
+            _server.Requests.Select(r => r.Range!.Ranges.Single().From));
+        Assert.Equal(_big.Length, progress.DoneBytes);
+    }
+
+    [Fact]
+    public async Task 续传前核对_返回已有字节_下载时不再核对也不重复计数()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(TargetOf(_smallFile))!);
+        File.WriteAllBytes(TargetOf(_smallFile), _small);
+        var partial = (byte[])_big.Clone();
+        partial[1500] ^= 0xFF;
+        Directory.CreateDirectory(Path.GetDirectoryName(TargetOf(_bigFile))!);
+        File.WriteAllBytes(TargetOf(_bigFile) + FileDownloader.PartSuffix, partial);
+        IReadOnlyList<ResourceFile> files = [_smallFile, _bigFile];
+        var resume = new DownloadResume();
+        var downloader = Create();
+
+        Assert.Equal(_big.Length, FileDownloader.PartialBytes(files, _root));
+        var checking = NewProgress(_big.Length);
+        var existing = await downloader.InspectAsync(files, _root, resume, checking, default);
+
+        Assert.Equal(_small.Length + 2000, existing);
+        Assert.Equal(_big.Length, checking.DoneBytes);
+        Assert.Empty(_server.Requests);
+
+        var progress = NewProgress(files.Sum(f => f.Size));
+        progress.AddExisting(existing);
+        await downloader.DownloadAllAsync(files, BaseUrl, _cdns, _root, progress, default, resume: resume);
+
+        Assert.Equal(_big, File.ReadAllBytes(TargetOf(_bigFile)));
+        Assert.Equal(1000, _server.Requests.Single().Range!.Ranges.Single().From);
+        Assert.Equal(progress.TotalBytes, progress.DoneBytes);
+    }
+
+    [Fact]
+    public void 没有未完成的分块文件_不需要核对()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(TargetOf(_smallFile))!);
+        File.WriteAllBytes(TargetOf(_smallFile) + FileDownloader.PartSuffix, _small);
+
+        Assert.Equal(0, FileDownloader.PartialBytes([_smallFile, _bigFile], _root));
+    }
+
+    [Fact]
     public async Task 内容不对_重试3次后报核对失败_不留下文件()
     {
         _server.Tamper = data =>

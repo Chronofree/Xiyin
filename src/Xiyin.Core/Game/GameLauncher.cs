@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Game;
@@ -56,6 +57,21 @@ public sealed class GameLauncher(
 
     public LaunchOutcome Launch()
     {
+        var outcome = TryLaunch();
+        if (outcome.Result == GameLaunchResult.Started)
+        {
+            Log.Info("游戏", $"启动游戏：{outcome.Bundle?.Name}".TrimEnd('：'));
+        }
+        else
+        {
+            Log.Warning("游戏", $"没有启动游戏：{outcome.Result}");
+        }
+
+        return outcome;
+    }
+
+    private LaunchOutcome TryLaunch()
+    {
         if (monitor.IsRunning())
         {
             return new LaunchOutcome(GameLaunchResult.AlreadyRunning);
@@ -93,8 +109,9 @@ public sealed class GameLauncher(
         {
             return new LaunchOutcome(GameLaunchResult.Cancelled);
         }
-        catch (Win32Exception)
+        catch (Win32Exception e)
         {
+            Log.Warning("游戏", "启动游戏出错", e);
             return new LaunchOutcome(GameLaunchResult.Failed);
         }
     }

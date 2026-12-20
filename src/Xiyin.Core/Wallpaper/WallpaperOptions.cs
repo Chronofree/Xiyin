@@ -18,4 +18,5 @@ public sealed record WallpaperOptions(
     bool PlayVideo = true,
     bool ManuallyPaused = false);
 
-public sealed record OfficialWallpaper(string Key, string? VideoUrl, string? ImageUrl);
+// SloganUrl：宣传标题图，官方没给时为 null
+public sealed record OfficialWallpaper(string Key, string? VideoUrl, string? ImageUrl, string? SloganUrl = null);

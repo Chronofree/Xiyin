@@ -61,11 +61,18 @@
                                Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
                 </StackPanel>
 
-                <!-- 检查更新：一行状态和按钮；1 分钟内再点时下面出现提示 -->
+                <!-- 项目主页和检查更新：一行状态和按钮；1 分钟内再点检查更新时下面出现提示 -->
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="6">
                     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
                         <TextBlock x:Name="UpdateStatus" FontSize="12" VerticalAlignment="Center"
                                    Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <Button x:Name="ProjectButton" Style="{StaticResource XiyinSmallPillButtonStyle}"
+                                AutomationProperties.Name="项目主页" Click="Project_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="项目主页" VerticalAlignment="Center" />
+                                <FontIcon Glyph="&#xE8A7;" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="CheckUpdateButton" Content="检查更新"
                                 Style="{StaticResource XiyinSmallAccentPillButtonStyle}"
                                 Click="CheckUpdate_Click" />
@@ -90,6 +97,20 @@
                     <controls:WrapPanel x:Name="CreditPanel" HorizontalSpacing="6" VerticalSpacing="6" />
                 </StackPanel>
             </Grid>
+
+            <!-- 日志：说明和占用空间，打开文件夹、导出、清理；操作结果显示在按钮右边 -->
+            <StackPanel>
+                <TextBlock Text="日志" Style="{StaticResource AboutLabelStyle}" />
+                <TextBlock x:Name="LogSummary" FontSize="12" Margin="0,0,0,10"
+                           Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="打开日志文件夹" Style="{StaticResource XiyinSmallPillButtonStyle}" Click="OpenLogs_Click" />
+                    <Button x:Name="ExportLogsButton" Content="导出日志" Style="{StaticResource XiyinSmallPillButtonStyle}" Click="ExportLogs_Click" />
+                    <Button x:Name="ClearLogsButton" Content="清理日志" Style="{StaticResource XiyinSmallPillButtonStyle}" Click="ClearLogs_Click" />
+                    <TextBlock x:Name="LogHint" FontSize="12" VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                </StackPanel>
+            </StackPanel>
 
             <TextBlock FontSize="12" TextWrapping="Wrap"
                        Foreground="{ThemeResource XiyinTextTertiaryBrush}"

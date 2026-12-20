@@ -28,10 +28,27 @@
                         AutomationProperties.Name="{x:Bind Name}"
                         Command="{x:Bind SelectCommand}">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="{x:Bind Name}"
-                                   FontSize="13"
-                                   TextTrimming="CharacterEllipsis"
-                                   Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind Name}"
+                                       FontSize="13"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                            <!-- 这个卡池不计第一个五星 -->
+                            <Border Grid.Column="1"
+                                    Padding="5,0"
+                                    CornerRadius="4"
+                                    VerticalAlignment="Center"
+                                    BorderThickness="1"
+                                    BorderBrush="{ThemeResource XiyinStrokeBrush}"
+                                    Visibility="{x:Bind SkipsFirstFiveStar}"
+                                    ToolTipService.ToolTip="第一个五星不计入统计">
+                                <TextBlock Text="不计第一个" FontSize="11" Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                            </Border>
+                        </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock Text="已垫"
                                        Margin="0,0,2,4"
@@ -368,13 +385,6 @@
                                             <FontIcon Glyph="&#xE73E;" Visibility="{x:Bind ViewModel.ShowBeginnerPools, Mode=OneWay}" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="不统计第一个五星"
-                                                    ToolTipService.ToolTip="记录开始前的抽数无法得知，每个卡池的第一个五星不计入平均和不歪率"
-                                                    Click="SkipFirstItem_Click">
-                                        <MenuFlyoutItem.Icon>
-                                            <FontIcon Glyph="&#xE73E;" Visibility="{x:Bind ViewModel.SkipFirstFiveStar, Mode=OneWay}" />
-                                        </MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
                                     <MenuFlyoutSeparator />
                                     <MenuFlyoutItem Text="删除此账号的记录…"
                                                     IsEnabled="{x:Bind ViewModel.CanExportOrDelete, Mode=OneWay}"
@@ -520,9 +530,10 @@
                                 Style="{StaticResource XiyinSurfaceCardStyle}"
                                 Visibility="{x:Bind ViewModel.HasDetail, Mode=OneWay}">
                             <StackPanel Spacing="16">
-                                <Grid>
+                                <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{x:Bind ViewModel.DetailTitle, Mode=OneWay}" Style="{StaticResource XiyinSectionTitleStyle}" />
@@ -531,6 +542,26 @@
                                                FontSize="12"
                                                VerticalAlignment="Center"
                                                Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                                    <!-- 只影响当前 UID 的当前卡池 -->
+                                    <StackPanel Grid.Column="2"
+                                                Orientation="Horizontal"
+                                                Spacing="6"
+                                                VerticalAlignment="Center"
+                                                Background="Transparent"
+                                                ToolTipService.ToolTip="记录开始前的抽数无法得知。打开后，这个卡池的第一个五星不计入五星平均、UP 平均和不歪率">
+                                        <TextBlock Text="不统计第一个五星"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                                        <ToggleSwitch x:Name="SkipFirstSwitch"
+                                                      MinWidth="0"
+                                                      OnContent=""
+                                                      OffContent=""
+                                                      VerticalAlignment="Center"
+                                                      AutomationProperties.Name="不统计这个卡池的第一个五星"
+                                                      IsOn="{x:Bind ViewModel.SkipFirstFiveStar, Mode=OneWay}"
+                                                      Toggled="SkipFirstSwitch_Toggled" />
+                                    </StackPanel>
                                 </Grid>
 
                                 <StackPanel Orientation="Horizontal" Spacing="40">

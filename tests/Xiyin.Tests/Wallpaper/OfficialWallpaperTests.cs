@@ -11,13 +11,14 @@ public sealed class OfficialWallpaperTests
     private const string Key = "5b3a2442a9fb4927a531069f602d304b";
     private const string VideoUrl = "https://pcdownload-huoshan.aki-game.com/launcher/game/10003/G152/official/assets/background/20261106/f24920c847b24826a5fceee638508897.mp4";
     private const string ImageUrl = "https://pcdownload-huoshan.aki-game.com/launcher/game/10003/G152/official/assets/background/20261106/a2263e6a30534a33a841a3ba52d3474f.webp";
+    private const string SloganUrl = "https://pcdownload-huoshan.aki-game.com/launcher/game/10003/G152/official/assets/background/20261106/3e01d8ae43a545e88337ffa7a281302d.png";
 
     private const string IndexJson = $$$"""
         {"cdnList":[],"resourcePacks":[],"bundles":{},"config":{"keyFileCheckSwitch":1,"functionCode":{"background":"{{{Key}}}"}},"resourcesGray":null,"predownload":null}
         """;
 
     private const string BackgroundJson = $$"""
-        {"functionSwitch":1,"backgroundFile":"{{VideoUrl}}","backgroundFileType":2,"firstFrameImage":"{{ImageUrl}}","slogan":"https://pcdownload-huoshan.aki-game.com/launcher/game/10003/G152/official/assets/background/20261106/3e01d8ae43a545e88337ffa7a281302d.png"}
+        {"functionSwitch":1,"backgroundFile":"{{VideoUrl}}","backgroundFileType":2,"firstFrameImage":"{{ImageUrl}}","slogan":"{{SloganUrl}}"}
         """;
 
     private static readonly string IndexUrl = $"{OfficialWallpaperSource.BaseUrl}/index.json";
@@ -61,11 +62,27 @@ public sealed class OfficialWallpaperTests
     }
 
     [Fact]
-    public void 背景配置_读出视频和第一帧图片_不读标语图()
+    public void 背景配置_读出视频_第一帧图片和标题图()
     {
         var wallpaper = OfficialWallpaperParser.ParseBackground(Key, BackgroundJson);
 
-        Assert.Equal(new OfficialWallpaper(Key, VideoUrl, ImageUrl), wallpaper);
+        Assert.Equal(new OfficialWallpaper(Key, VideoUrl, ImageUrl, SloganUrl), wallpaper);
+    }
+
+    [Fact]
+    public void 没有标题图_其他照常()
+    {
+        var json = BackgroundJson.Replace($",\"slogan\":\"{SloganUrl}\"", "");
+
+        Assert.Equal(new OfficialWallpaper(Key, VideoUrl, ImageUrl), OfficialWallpaperParser.ParseBackground(Key, json));
+    }
+
+    [Fact]
+    public void 标题图地址不是https_只丢掉标题图()
+    {
+        var json = BackgroundJson.Replace(SloganUrl, SloganUrl.Replace("https://", "http://"));
+
+        Assert.Equal(new OfficialWallpaper(Key, VideoUrl, ImageUrl), OfficialWallpaperParser.ParseBackground(Key, json));
     }
 
     [Fact]
@@ -96,7 +113,7 @@ public sealed class OfficialWallpaperTests
 
         var wallpaper = await source.GetCurrentAsync();
 
-        Assert.Equal(new OfficialWallpaper(Key, VideoUrl, ImageUrl), wallpaper);
+        Assert.Equal(new OfficialWallpaper(Key, VideoUrl, ImageUrl, SloganUrl), wallpaper);
         Assert.Equal(new[] { IndexUrl, BackgroundUrl }, handler.RequestedUrls);
     }
 
@@ -123,7 +140,7 @@ public sealed class OfficialWallpaperTests
 
         var wallpaper = await source.GetCurrentAsync();
 
-        Assert.Equal(new OfficialWallpaper(Key, VideoUrl, ImageUrl), wallpaper);
+        Assert.Equal(new OfficialWallpaper(Key, VideoUrl, ImageUrl, SloganUrl), wallpaper);
         Assert.Equal(new[] { IndexUrl, IndexUrl, BackgroundUrl }, handler.RequestedUrls); // index.json 请求了两次
     }
 }

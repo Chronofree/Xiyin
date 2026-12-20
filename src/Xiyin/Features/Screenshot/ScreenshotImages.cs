@@ -1,6 +1,6 @@
-﻿using System.Diagnostics;
-using Microsoft.UI.Xaml.Media.Imaging;
+﻿using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
+using Xiyin.Core.Logging;
 
 namespace Xiyin.Features.Screenshot;
 
@@ -26,7 +26,7 @@ public static class ScreenshotImages
         }
         catch (Exception e)
         {
-            Debug.WriteLine($"[汐音·截图] 读取缩略图失败：{e.Message}");
+            Log.Warning("截图", "读取缩略图失败", e);
             return null;
         }
     }
@@ -59,7 +59,7 @@ public static class ScreenshotImages
         }
         catch (Exception e)
         {
-            Debug.WriteLine($"[汐音·截图] 读取原图失败：{Path.GetFileName(path)}：{e.Message}");
+            Log.Warning("截图", $"读取原图失败：{Path.GetFileName(path)}", e);
             return null;
         }
     }

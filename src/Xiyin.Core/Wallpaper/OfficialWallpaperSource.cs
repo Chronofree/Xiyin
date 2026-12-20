@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using System.IO.Compression;
 using System.Text;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Resource;
 
 namespace Xiyin.Core.Wallpaper;
@@ -38,18 +39,24 @@ public sealed class OfficialWallpaperSource(HttpClient http) : IOfficialWallpape
             var background = await GetTextAsync($"{BaseUrl}/background/{key}/zh-Hans.json", cancellationToken);
             return OfficialWallpaperParser.ParseBackground(key, background);
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException e)
         {
-            return null; // 断网、404 等
+            return Failed(e); // 断网、404 等
         }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {
-            return null; // 请求超时
+            return Failed(e); // 请求超时
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException e)
         {
-            return null; // 开头像 gzip，但解压失败（数据损坏）
+            return Failed(e); // 开头像 gzip，但解压失败（数据损坏）
         }
+    }
+
+    private static OfficialWallpaper? Failed(Exception e)
+    {
+        Log.Warning("壁纸", $"读取官方壁纸配置失败：{e.GetType().Name} {e.Message}");
+        return null;
     }
 
     // 官方 CDN 返回的 JSON 是 gzip 压缩过的（开头两个字节是 0x1F 0x8B），要先解压
@@ -153,7 +160,7 @@ public static class OfficialWallpaperParser
             var video = fileType == 2 ? file : null;
             image ??= fileType == 2 ? null : file;
 
-            return video is null && image is null ? null : new OfficialWallpaper(key, video, image);
+            return video is null && image is null ? null : new OfficialWallpaper(key, video, image, GetHttpsUrl(root, "slogan"));
         }
         catch (JsonException)
         {

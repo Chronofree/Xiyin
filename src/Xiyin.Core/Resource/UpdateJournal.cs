@@ -8,6 +8,9 @@ public sealed class UpdateJournal
 {
     public const string FileName = "progress.json";
 
+    private const string PredownloadPrefix = "predownload/";
+    private const string ModePrefix = "mode/";
+
     private readonly string _path;
     private readonly HashSet<string> _done;
     private readonly object _lock = new();
@@ -28,7 +31,8 @@ public sealed class UpdateJournal
         {
             lock (_lock)
             {
-                return _done.Any(key => !key.StartsWith("predownload/", StringComparison.Ordinal));
+                return _done.Any(key => !key.StartsWith(PredownloadPrefix, StringComparison.Ordinal)
+                                        && !key.StartsWith(ModePrefix, StringComparison.Ordinal));
             }
         }
     }
@@ -40,7 +44,7 @@ public sealed class UpdateJournal
         {
             lock (_lock)
             {
-                return _done.Any(key => key.StartsWith("predownload/", StringComparison.Ordinal));
+                return _done.Any(key => key.StartsWith(PredownloadPrefix, StringComparison.Ordinal));
             }
         }
     }
@@ -80,6 +84,30 @@ public sealed class UpdateJournal
         return new UpdateJournal(path, from, done);
     }
 
+    // 这个版本用的下载模式；没记过时为 null
+    public ResourceMode? Mode
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _done.Contains(ModePrefix + nameof(ResourceMode.Minimal)) ? ResourceMode.Minimal
+                    : _done.Contains(ModePrefix + nameof(ResourceMode.Full)) ? ResourceMode.Full
+                    : null;
+            }
+        }
+    }
+
+    public void SetMode(ResourceMode mode)
+    {
+        lock (_lock)
+        {
+            _done.RemoveWhere(key => key.StartsWith(ModePrefix, StringComparison.Ordinal));
+            _done.Add(ModePrefix + mode);
+            SaveLocked();
+        }
+    }
+
     public bool IsDone(string key)
     {
         lock (_lock)
@@ -92,30 +120,33 @@ public sealed class UpdateJournal
     {
         lock (_lock)
         {
-            if (!_done.Add(key))
+            if (_done.Add(key))
             {
-                return;
+                SaveLocked();
             }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            using var stream = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(stream))
-            {
-                writer.WriteStartObject();
-                writer.WriteString("from", From);
-                writer.WriteStartArray("done");
-                foreach (var item in _done.Order(StringComparer.Ordinal))
-                {
-                    writer.WriteStringValue(item);
-                }
-
-                writer.WriteEndArray();
-                writer.WriteEndObject();
-            }
-
-            var temp = _path + ".tmp";
-            File.WriteAllText(temp, Encoding.UTF8.GetString(stream.ToArray()));
-            File.Move(temp, _path, overwrite: true);
         }
+    }
+
+    private void SaveLocked()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("from", From);
+            writer.WriteStartArray("done");
+            foreach (var item in _done.Order(StringComparer.Ordinal))
+            {
+                writer.WriteStringValue(item);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        var temp = _path + ".tmp";
+        File.WriteAllText(temp, Encoding.UTF8.GetString(stream.ToArray()));
+        File.Move(temp, _path, overwrite: true);
     }
 }

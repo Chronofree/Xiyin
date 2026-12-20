@@ -14,6 +14,7 @@ public interface IResourceUpdateService
 // 游戏更新：下载补丁 → 逐组合成、核对、放进游戏目录 → 删除旧文件 → 写版本记录
 // 预下载：只下载补丁，不动游戏文件
 // 已安装的包体一起处理，共用的资源包只处理一次
+// 精简模式跳过清单标记的资源；界面刚选的模式优先，继续或预下载后更新时沿用进度记录里的模式
 public sealed class ResourceUpdateService(
     IGameInstallStore installs,
     IResourceIndexSource indexSource,
@@ -24,7 +25,8 @@ public sealed class ResourceUpdateService(
     IOfficialLauncherMonitor launcher,
     DataPaths paths,
     TimeProvider time,
-    Func<string, long>? freeSpace = null) : IResourceUpdateService
+    Func<string, long>? freeSpace = null,
+    IResourceModeRequests? modes = null) : IResourceUpdateService
 {
     private const string ApplyFolder = "apply";
     private const string FullFolder = "full";
@@ -60,24 +62,39 @@ public sealed class ResourceUpdateService(
         var staging = DownloadDirectory.ForVersion(directory, plan.Target);
         DownloadDirectory.RemoveOthers(directory, plan.Target);
         var journal = UpdateJournal.Load(staging, plan.Local);
+        var mode = ResolveMode(journal, plan.Target);
 
         var downloads = plan.Work
             .Where(w => w.Manifest is not null)
-            .SelectMany(w => PendingDownloads(w, journal).Select(f => (Work: w, File: f)))
+            .SelectMany(w => PendingDownloads(w, journal, mode).Select(f => (Work: w, File: f)))
             .ToList();
-        EnsureSpace(plan, journal, staging, downloads.Select(d => (d.Work, d.File)), predownload);
+        EnsureSpace(plan, journal, staging, downloads.Select(d => (d.Work, d.File)), predownload, mode);
 
-        context.SetStage(ResourceStage.Downloading, downloads.Sum(d => d.File.File.Size));
-        var cdns = new CdnPool(plan.Index.CdnUrls);
-        foreach (var group in downloads.GroupBy(d => (d.Work.Pack.Name, Base: d.File.FromFolder ?? d.Work.Patch!.BaseUrl)))
+        var groups = downloads
+            .GroupBy(d => (d.Work.Pack.Name, Base: d.File.FromFolder ?? d.Work.Patch!.BaseUrl))
+            .Select(g => (g.Key.Base, Root: PatchFolder(staging, g.Key.Name), Files: g.Select(d => d.File.File).ToList()))
+            .ToList();
+
+        // 续传：先核对已下载的部分，下载进度从已有的字节开始
+        var resume = new DownloadResume();
+        var partial = groups.Sum(g => FileDownloader.PartialBytes(g.Files, g.Root));
+        if (partial > 0)
         {
-            await downloader.DownloadAllAsync(
-                group.Select(d => d.File.File).ToList(),
-                group.Key.Base,
-                cdns,
-                PatchFolder(staging, group.Key.Name),
-                context.Transfer,
-                token);
+            context.SetStage(ResourceStage.Inspecting, partial);
+        }
+
+        long existing = 0;
+        foreach (var group in groups)
+        {
+            existing += await downloader.InspectAsync(group.Files, group.Root, resume, context.Transfer, token);
+        }
+
+        context.SetStage(ResourceStage.Downloading, groups.Sum(g => g.Files.Sum(f => f.Size)));
+        context.Transfer.AddExisting(existing);
+        var cdns = new CdnPool(plan.Index.CdnUrls);
+        foreach (var group in groups)
+        {
+            await downloader.DownloadAllAsync(group.Files, group.Base, cdns, group.Root, context.Transfer, token, resume: resume);
         }
 
         if (predownload)
@@ -94,7 +111,7 @@ public sealed class ResourceUpdateService(
         {
             if (work.Manifest is { } manifest)
             {
-                await ApplyPatchAsync(plan, work, manifest, staging, journal, cdns, context, token);
+                await ApplyPatchAsync(plan, work, manifest, mode, staging, journal, cdns, context, token);
             }
             else
             {
@@ -163,16 +180,29 @@ public sealed class ResourceUpdateService(
         return new Plan(info, installed, installed.LowestVersion, todo[0].Version, index, work);
     }
 
+    private ResourceMode ResolveMode(UpdateJournal journal, string target)
+    {
+        if (modes?.Take(target) is { } requested)
+        {
+            journal.SetMode(requested);
+            return requested;
+        }
+
+        return journal.Mode ?? ResourceMode.Full;
+    }
+
     // 已合成的组不再下载补丁，已放好的整个替换的文件不再下载
-    private static IEnumerable<PatchFile> PendingDownloads(PackWork work, UpdateJournal journal)
+    private static IEnumerable<PatchFile> PendingDownloads(PackWork work, UpdateJournal journal, ResourceMode mode)
     {
         var manifest = work.Manifest!;
-        var diffs = manifest.Groups
+        var diffs = manifest.GroupsFor(mode)
             .Where(g => !journal.IsDone(GroupKey(work, g)))
             .Select(g => g.Diff)
             .ToHashSet(StringComparer.Ordinal);
-        var wholeDone = journal.IsDone(FilesKey(work));
-        return manifest.Files.Where(f => diffs.Contains(f.File.Dest) || (!wholeDone && manifest.WholeFiles.Contains(f)));
+        HashSet<PatchFile> whole = journal.IsDone(FilesKey(work))
+            ? []
+            : manifest.WholeFilesFor(mode).ToHashSet();
+        return manifest.Files.Where(f => diffs.Contains(f.File.Dest) || whole.Contains(f));
     }
 
     // 需要的空间 = 还没下载的补丁 + 合成时最大的一组（逐组合成、放好后再做下一组）
@@ -181,7 +211,8 @@ public sealed class ResourceUpdateService(
         UpdateJournal journal,
         string staging,
         IEnumerable<(PackWork Work, PatchFile File)> downloads,
-        bool predownload)
+        bool predownload,
+        ResourceMode mode)
     {
         long need = 0;
         foreach (var (work, file) in downloads)
@@ -199,7 +230,7 @@ public sealed class ResourceUpdateService(
             foreach (var work in plan.Work)
             {
                 apply = Math.Max(apply, work.Manifest is { } manifest
-                    ? manifest.Groups.Where(g => !journal.IsDone(GroupKey(work, g))).Select(g => g.Targets.Sum(t => t.Size)).DefaultIfEmpty().Max()
+                    ? manifest.GroupsFor(mode).Where(g => !journal.IsDone(GroupKey(work, g))).Select(g => g.Targets.Sum(t => t.Size)).DefaultIfEmpty().Max()
                     : work.Pack.Size);
             }
 
@@ -216,6 +247,7 @@ public sealed class ResourceUpdateService(
         Plan plan,
         PackWork work,
         PatchManifest manifest,
+        ResourceMode mode,
         string staging,
         UpdateJournal journal,
         CdnPool cdns,
@@ -225,7 +257,7 @@ public sealed class ResourceUpdateService(
         var directory = plan.Info.Directory;
         var patchFolder = PatchFolder(staging, work.Pack.Name);
         var output = Path.Combine(staging, ApplyFolder);
-        var groups = manifest.Groups.Where(g => !journal.IsDone(GroupKey(work, g))).ToList();
+        var groups = manifest.GroupsFor(mode).Where(g => !journal.IsDone(GroupKey(work, g))).ToList();
 
         ResourceGuards.EnsureNotRunning(game, launcher, directory);
         context.SetStage(ResourceStage.Patching, groups.Sum(g => g.Targets.Sum(t => t.Size)));
@@ -266,7 +298,7 @@ public sealed class ResourceUpdateService(
 
         if (!journal.IsDone(FilesKey(work)))
         {
-            var whole = manifest.WholeFiles.ToList();
+            var whole = manifest.WholeFilesFor(mode).ToList();
             context.SetStage(ResourceStage.Replacing, whole.Sum(f => f.File.Size));
             foreach (var file in whole)
             {

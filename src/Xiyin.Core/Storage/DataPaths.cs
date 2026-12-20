@@ -26,14 +26,18 @@ public sealed class DataPaths
     /// <summary>汐音更新包的下载目录</summary>
     public string AppUpdateDirectory => Path.Combine(DataDirectory, "update");
 
+    /// <summary>运行日志的目录</summary>
+    public string LogDirectory => Path.Combine(DataDirectory, "logs");
+
     public DataPaths(string appDirectory, string fallbackDirectory)
     {
         var portable = Path.Combine(appDirectory, "data");
         DataDirectory = IsWritable(portable) ? portable : EnsureDirectory(fallbackDirectory);
     }
 
-    public static DataPaths CreateDefault() => new(
-        AppContext.BaseDirectory,
+    // appDirectory：安装更新时程序从 _update 运行，要传入程序目录
+    public static DataPaths CreateDefault(string? appDirectory = null) => new(
+        appDirectory ?? AppContext.BaseDirectory,
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Xiyin")
         );
 

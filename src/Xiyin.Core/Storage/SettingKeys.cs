@@ -24,6 +24,7 @@ public static class SettingKeys
     public const string GachaSelectedPlayer = "gacha.selected_player";
     public const string GachaShowBeginnerPools = "gacha.show_beginner_pools";
     public const string GachaSkipFirstFiveStar = "gacha.skip_first_five_star";
+    public const string GachaSkipFirstFiveStarPools = "gacha.skip_first_five_star_pools";
     public const string CommunityAutoSign = "community.auto_sign";
     public const string CommunitySignLastDone = "community.sign.last_done";
     public const string CommunitySignReport = "community.sign.report";
@@ -34,6 +35,8 @@ public static class SettingKeys
     public const string ResourceLastCheck = "resource.last_check";
     public const string ResourceSpeedLimit = "resource.speed_limit";
     public const string ResourceInstall = "resource.install";
+    public const string ResourcePaused = "resource.paused";
+    public const string ResourceModeRequest = "resource.mode_request";
     public const string AppUpdateAutoCheck = "app_update.auto_check";
     public const string AppUpdateLastCheck = "app_update.last_check";
     public const string AppUpdateIgnored = "app_update.ignored";

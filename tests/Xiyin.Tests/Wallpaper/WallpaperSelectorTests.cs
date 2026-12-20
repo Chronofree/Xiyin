@@ -9,6 +9,7 @@ public sealed class WallpaperSelectorTests
     private const string CustomImage = @"D:\壁纸\海边.jpg";
     private const string CustomVideo = @"D:\视频\海边.mp4";
     private const string CustomFrame = @"C:\缓存\自选第一帧.jpg";
+    private const string OfficialSlogan = @"C:\缓存\slogan\标题.png";
 
     private static readonly HashSet<string> ExistingFiles = [CustomImage, CustomVideo, @"D:\文档\说明.txt"];
 
@@ -95,5 +96,42 @@ public sealed class WallpaperSelectorTests
         var options = new WallpaperOptions(WallpaperSource.Custom, customPath);
 
         Assert.Equal(new WallpaperDisplay(OfficialImage, OfficialVideo), Select(options));
+    }
+
+    // ===== 宣传标题图 =====
+
+    private static string? SloganOf(WallpaperOptions options, string? officialImage = OfficialImage) =>
+        WallpaperSelector.Select(options, officialImage, OfficialVideo, CustomFrame, Exists, OfficialSlogan).SloganPath;
+
+    [Fact]
+    public void 标题图_官方壁纸时显示()
+    {
+        Assert.Equal(OfficialSlogan, SloganOf(new WallpaperOptions()));
+    }
+
+    [Fact]
+    public void 标题图_关闭播放视频壁纸_仍然显示()
+    {
+        Assert.Equal(OfficialSlogan, SloganOf(new WallpaperOptions(PlayVideo: false)));
+    }
+
+    [Theory]
+    [InlineData(CustomImage)]
+    [InlineData(CustomVideo)]
+    public void 标题图_自选壁纸时不显示(string customPath)
+    {
+        Assert.Null(SloganOf(new WallpaperOptions(WallpaperSource.Custom, customPath)));
+    }
+
+    [Fact]
+    public void 标题图_自选文件不能用退回官方时显示()
+    {
+        Assert.Equal(OfficialSlogan, SloganOf(new WallpaperOptions(WallpaperSource.Custom, @"D:\壁纸\已删除.jpg")));
+    }
+
+    [Fact]
+    public void 标题图_官方第一帧还没有时不显示()
+    {
+        Assert.Null(SloganOf(new WallpaperOptions(), officialImage: null));
     }
 }

@@ -28,6 +28,7 @@ public static class ResourceProgressText
         ResourceStage.Verifying => "正在校验",
         ResourceStage.Replacing => "正在替换",
         ResourceStage.Recording => "正在写入记录",
+        ResourceStage.Inspecting => "正在核对已下载部分",
         _ => "正在处理",
     };
 

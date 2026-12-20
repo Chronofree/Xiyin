@@ -1,6 +1,7 @@
 ﻿namespace Xiyin.Core.Wallpaper;
 
-public sealed record WallpaperDisplay(string? ImagePath, string? VideoPath);
+// SloganPath：宣传标题图，只在显示官方壁纸时有
+public sealed record WallpaperDisplay(string? ImagePath, string? VideoPath, string? SloganPath = null);
 
 public static class WallpaperSelector
 {
@@ -9,12 +10,14 @@ public static class WallpaperSelector
     /// <param name="officialVideo">官方视频在缓存里的路径</param>
     /// <param name="customVideoFrame">自选视频第一帧的路径</param>
     /// <param name="fileExists">判断文件是否存在</param>
+    /// <param name="officialSlogan">官方宣传标题图在缓存里的路径</param>
     public static WallpaperDisplay Select(
         WallpaperOptions options,
         string? officialImage,
         string? officialVideo,
         string? customVideoFrame,
-        Func<string, bool> fileExists)
+        Func<string, bool> fileExists,
+        string? officialSlogan = null)
     {
         if (options.Source == WallpaperSource.Custom
             && options.CustomPath is { } custom
@@ -33,6 +36,9 @@ public static class WallpaperSelector
             }
 
         }
-        return new WallpaperDisplay(officialImage, options.PlayVideo ? officialVideo : null);
+        return new WallpaperDisplay(
+            officialImage,
+            options.PlayVideo ? officialVideo : null,
+            officialImage is null ? null : officialSlogan);
     }
 }

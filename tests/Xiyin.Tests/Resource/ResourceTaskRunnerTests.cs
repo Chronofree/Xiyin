@@ -131,6 +131,45 @@ public sealed class ResourceTaskRunnerTests
     }
 
     [Fact]
+    public async Task 恢复暂停的任务_显示上次进度_继续时重新执行()
+    {
+        var runs = 0;
+        var changes = 0;
+        _runner.Changed += () => Interlocked.Increment(ref changes);
+
+        Assert.True(_runner.Restore(Job((_, _) =>
+        {
+            Interlocked.Increment(ref runs);
+            return Task.CompletedTask;
+        }), ResourceStage.Downloading, 960, 1000));
+
+        var restored = _runner.Current!;
+        Assert.Equal(ResourceTaskStatus.Paused, restored.Status);
+        Assert.Equal(ResourceStage.Downloading, restored.Stage);
+        Assert.Equal(960, restored.Transfer.DoneBytes);
+        Assert.Equal(1000, restored.Transfer.TotalBytes);
+        Assert.Null(restored.Transfer.BytesPerSecond);
+        Assert.Equal(1, changes);
+        Assert.Equal(0, runs);
+
+        Assert.True(_runner.Resume());
+        await _runner.WaitAsync();
+        Assert.Equal(ResourceTaskStatus.Completed, _runner.Current!.Status);
+        Assert.Equal(1, runs);
+    }
+
+    [Fact]
+    public async Task 已有任务时_不能恢复()
+    {
+        _runner.Start(BlockFirstRun());
+
+        Assert.False(_runner.Restore(Job((_, _) => Task.CompletedTask), ResourceStage.Downloading, 1, 2));
+
+        _runner.Cancel();
+        await _runner.WaitAsync();
+    }
+
+    [Fact]
     public async Task 完成后可以开始新任务()
     {
         _runner.Start(Job((_, _) => Task.CompletedTask));

@@ -1,7 +1,7 @@
 ﻿using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
+using Xiyin.Core.Logging;
 
 namespace Xiyin.Background;
 
@@ -104,7 +104,7 @@ public sealed class TrayIcon : IDisposable
         _added = Shell_NotifyIcon(NIM_ADD, ref data);
         if (!_added)
         {
-            Debug.WriteLine("[汐音·托盘] 添加图标失败");
+            Log.Warning("托盘", "添加托盘图标失败");
             return;
         }
 
@@ -218,7 +218,7 @@ public sealed class TrayIcon : IDisposable
         }
         catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
         {
-            Debug.WriteLine("[汐音·托盘] 系统不支持深色菜单");
+            Log.Info("托盘", "系统不支持深色菜单");
         }
     }
 

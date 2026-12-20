@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -6,6 +5,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Storage;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Wallpaper;
 using Xiyin.Themes;
 
@@ -21,6 +21,10 @@ public sealed partial class WallpaperView : UserControl
     private Border _back;
     private string? _path;
     private int _decodedWidth;
+
+    // ===== 宣传标题图 =====
+    private string? _sloganPath;
+    private int _sloganDecodedWidth;
 
     // ===== 视频 =====
     private MediaPlayer? _player;
@@ -51,6 +55,7 @@ public sealed partial class WallpaperView : UserControl
             Overlay.OpacityTransition = new ScalarTransition { Duration = Motion.Wallpaper };
 
             ImageLayer.OpacityTransition = new ScalarTransition { Duration = Motion.Wallpaper };
+            SloganLayer.OpacityTransition = new ScalarTransition { Duration = Motion.Wallpaper };
         }
 
         SizeChanged += OnSizeChanged;
@@ -125,7 +130,35 @@ public sealed partial class WallpaperView : UserControl
         Overlay.Opacity = blurred ? 1 : 0;
         _blurred = blurred;
         UpdateVideoLayer();
+        UpdateSloganLayer();
     }
+
+    // ===================== 宣传标题图 =====================
+
+    public async Task ShowSloganAsync(string? path)
+    {
+        _sloganPath = path;
+        if (path is null)
+        {
+            UpdateSloganLayer();
+            return;
+        }
+
+        var width = TargetWidth();
+        var bitmap = await LoadAsync(path, width);
+        if (bitmap is null || _sloganPath != path)
+        {
+            return;
+        }
+
+        _sloganDecodedWidth = width;
+        SloganBrush.ImageSource = bitmap;
+        UpdateSloganLayer();
+    }
+
+    // 有标题图、而且在主页时显示
+    private void UpdateSloganLayer() =>
+        SloganLayer.Opacity = _sloganPath is not null && SloganBrush.ImageSource is not null && !_blurred ? 1 : 0;
 
     private async void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -134,6 +167,11 @@ public sealed partial class WallpaperView : UserControl
         if (_path is { } path && _decodedWidth > 0 && TargetWidth() > _decodedWidth * 1.2)
         {
             await ShowAsync(path);
+        }
+
+        if (_sloganPath is { } slogan && _sloganDecodedWidth > 0 && TargetWidth() > _sloganDecodedWidth * 1.2)
+        {
+            await ShowSloganAsync(slogan);
         }
     }
 
@@ -205,7 +243,7 @@ public sealed partial class WallpaperView : UserControl
                     var playing = player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
                     if (!(_revealed && playing))
                     {
-                        _ = RevealAsync(player, _playerVersion, watch: null);
+                        _ = RevealAsync(player, _playerVersion);
                     }
                 }
                 else if (_openedPath is null && _videoPath is { } path && path != _failedPath)
@@ -255,7 +293,6 @@ public sealed partial class WallpaperView : UserControl
         _openedPath = path;
         _revealed = false;
         _atFirstFrame = false;
-        var watch = Stopwatch.StartNew();
 
         StorageFile file;
         try
@@ -264,7 +301,7 @@ public sealed partial class WallpaperView : UserControl
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[汐音·视频] 打不开文件：{ex.Message}");
+            Log.Warning("视频", "打不开视频文件", ex);
             if (version == _playerVersion)
             {
                 _failedPath = path;
@@ -303,14 +340,13 @@ public sealed partial class WallpaperView : UserControl
                 _videoWidth = videoWidth;
                 _videoHeight = videoHeight;
                 LayoutVideo();
-                Debug.WriteLine($"[汐音·视频] 视频尺寸 {videoWidth}×{videoHeight}");
             });
         };
 
         // 解码失败（例如缺少解码器）：释放，退回静态图
         player.MediaFailed += (_, e) =>
         {
-            Debug.WriteLine($"[汐音·视频] 播放失败：{e.Error}，{e.ErrorMessage}");
+            Log.Warning("视频", $"播放失败：{e.Error}，{e.ErrorMessage}");
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (version == _playerVersion)
@@ -327,15 +363,14 @@ public sealed partial class WallpaperView : UserControl
 
         player.Source = list;
         VideoLayer.SetMediaPlayer(player);
-        Debug.WriteLine($"[汐音·视频] 打开：{Path.GetFileName(path)}");
 
         if (_videoAction == VideoAction.Play)
         {
-            _ = RevealAsync(player, version, watch);
+            _ = RevealAsync(player, version);
         }
     }
 
-    private async Task RevealAsync(MediaPlayer player, int version, Stopwatch? watch)
+    private async Task RevealAsync(MediaPlayer player, int version)
     {
         var reveal = ++_revealVersion;
         bool StillCurrent() => version == _playerVersion && reveal == _revealVersion;
@@ -352,7 +387,7 @@ public sealed partial class WallpaperView : UserControl
 
             if (!warmed)
             {
-                Debug.WriteLine("[汐音·视频] 视频一直没开始播放，继续显示静态图");
+                Log.Warning("视频", "视频一直没开始播放，继续显示静态图");
                 player.Pause();
                 return;
             }
@@ -375,11 +410,6 @@ public sealed partial class WallpaperView : UserControl
         if (_videoAction != VideoAction.Play || _blurred)
         {
             return;
-        }
-
-        if (watch is not null)
-        {
-            Debug.WriteLine($"[汐音·视频] 露出视频，用时 {watch.ElapsedMilliseconds} 毫秒");
         }
 
         _revealed = true;
@@ -515,8 +545,6 @@ public sealed partial class WallpaperView : UserControl
         player.Dispose();
 
         GC.Collect();
-
-        Debug.WriteLine("[汐音·视频] 播放器已释放");
     }
 
     private void UpdateVideoLayer()

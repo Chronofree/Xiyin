@@ -46,16 +46,25 @@ public sealed class GameInstallServiceTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private void AddFile(List<ResourceFile> pack, string dest, int size, int seed)
+    // chunked：按 1000 字节分块
+    private ResourceFile AddFile(List<ResourceFile> pack, string dest, int size, int seed, bool chunked = false)
     {
         var data = new byte[size];
         new Random(seed).NextBytes(data);
-        pack.Add(new ResourceFile(dest, Md5(data), size, []));
+        List<FileChunk> chunks = chunked
+            ? Enumerable.Range(0, (size + 999) / 1000)
+                .Select(i => new FileChunk(i * 1000L, Math.Min(size, (i + 1) * 1000) - 1, Md5(data[(i * 1000)..Math.Min(size, (i + 1) * 1000)])))
+                .ToList()
+            : [];
+        var file = new ResourceFile(dest, Md5(data), size, chunks);
+        pack.Add(file);
         _contents[dest] = data;
         foreach (var cdn in Cdns)
         {
             _server.Files[ResourceUrls.Build(cdn, BaseUrl, dest)] = data;
         }
+
+        return file;
     }
 
     private static string Md5(byte[] data) => Convert.ToHexStringLower(MD5.HashData(data));
@@ -67,7 +76,13 @@ public sealed class GameInstallServiceTests : IDisposable
         var indexFile = $"g/{Version}/{name}/indexFile.json";
         var json = JsonSerializer.Serialize(new
         {
-            resource = files.Select(f => new { dest = f.Dest, md5 = f.Md5, size = f.Size }),
+            resource = files.Select(f => new
+            {
+                dest = f.Dest,
+                md5 = f.Md5,
+                size = f.Size,
+                chunkInfos = f.Chunks.Select(c => new { start = c.Start, end = c.End, md5 = c.Md5 }),
+            }),
         });
         var bytes = Encoding.UTF8.GetBytes(json);
         foreach (var cdn in Cdns)
@@ -159,6 +174,30 @@ public sealed class GameInstallServiceTests : IDisposable
         var bundles = ResourceBundles.ReadFromGame(_game);
         Assert.Equal(new[] { "HD", "UHD" }, bundles.Select(b => b.Name).Order());
         Assert.All(bundles, b => Assert.Equal(Version, b.Version));
+    }
+
+    [Fact]
+    public async Task 接着安装_先核对已下载部分_进度从已有字节开始()
+    {
+        var big = AddFile(_uhd, "Client/Content/UHD/big.pak", 2000, 6, chunked: true);
+        var partial = (byte[])_contents[big.Dest].Clone();
+        partial[1500] ^= 0xFF;   // 第二块坏了
+        var part = ResourcePaths.Resolve(DownloadDirectory.ForVersion(_game, Version), big.Dest) + FileDownloader.PartSuffix;
+        Directory.CreateDirectory(Path.GetDirectoryName(part)!);
+        File.WriteAllBytes(part, partial);
+        _requests.Set(new GameInstallRequest(_game, ["UHD"]));
+
+        var transfers = new List<(ResourceStage Stage, TransferProgress Transfer)>();
+        ResourceTaskContext? context = null;
+        context = new ResourceTaskContext(TimeProvider.System, () => transfers.Add((context!.Stage, context.Transfer)));
+        await CreateService().CreateJob().Run(context, default);
+
+        Assert.Equal(_contents[big.Dest], File.ReadAllBytes(GamePath(big.Dest)));
+        Assert.Contains(transfers, t => t.Stage == ResourceStage.Inspecting);
+        var download = transfers.Single(t => t.Stage == ResourceStage.Downloading).Transfer;
+        Assert.Equal(download.TotalBytes, download.DoneBytes);
+        var request = _server.Requests.Single(r => r.Url.EndsWith("/big.pak", StringComparison.Ordinal));
+        Assert.Equal(1000, request.Range!.Ranges.Single().From);
     }
 
     [Fact]
