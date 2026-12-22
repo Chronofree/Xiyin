@@ -8,6 +8,9 @@ public interface IResourceIndexSource
 {
     // 连不上或内容不对时返回 null
     Task<LauncherIndex?> GetAsync(CancellationToken cancellationToken = default);
+
+    // 本进程最近一次读到的清单；暂停后继续时清单服务器连不上，可以用它接着做
+    LauncherIndex? Last { get; }
 }
 
 public sealed class ResourceIndexSource : IResourceIndexSource
@@ -25,6 +28,8 @@ public sealed class ResourceIndexSource : IResourceIndexSource
         _delay = delay ?? ((span, token) => Task.Delay(span, token));
     }
 
+    public LauncherIndex? Last { get; private set; }
+
     public async Task<LauncherIndex?> GetAsync(CancellationToken cancellationToken = default)
     {
         for (var attempt = 1; ; attempt++)
@@ -36,7 +41,9 @@ public sealed class ResourceIndexSource : IResourceIndexSource
             try
             {
                 var bytes = await _http.GetByteArrayAsync(ResourceEndpoints.IndexUrl, timeout.Token);
-                return LauncherIndexParser.Parse(OfficialWallpaperParser.DecodeText(bytes));
+                var index = LauncherIndexParser.Parse(OfficialWallpaperParser.DecodeText(bytes));
+                Last = index ?? Last;
+                return index;
             }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested
                                       && e is HttpRequestException or OperationCanceledException or InvalidDataException)

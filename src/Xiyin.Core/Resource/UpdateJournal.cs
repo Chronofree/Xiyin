@@ -10,6 +10,8 @@ public sealed class UpdateJournal
 
     private const string PredownloadPrefix = "predownload/";
     private const string ModePrefix = "mode/";
+    private const string VerifiedPrefix = "verified/";
+    private const string FallbackPrefix = "fallback/";
 
     private readonly string _path;
     private readonly HashSet<string> _done;
@@ -32,7 +34,9 @@ public sealed class UpdateJournal
             lock (_lock)
             {
                 return _done.Any(key => !key.StartsWith(PredownloadPrefix, StringComparison.Ordinal)
-                                        && !key.StartsWith(ModePrefix, StringComparison.Ordinal));
+                                        && !key.StartsWith(ModePrefix, StringComparison.Ordinal)
+                                        && !key.StartsWith(VerifiedPrefix, StringComparison.Ordinal)
+                                        && !key.StartsWith(FallbackPrefix, StringComparison.Ordinal));
             }
         }
     }
@@ -116,16 +120,47 @@ public sealed class UpdateJournal
         }
     }
 
-    public void MarkDone(string key)
+    public void MarkDone(string key) => MarkDone([key]);
+
+    // 一次记多个，只写一次文件
+    public void MarkDone(IEnumerable<string> keys)
     {
         lock (_lock)
         {
-            if (_done.Add(key))
+            var added = false;
+            foreach (var key in keys)
+            {
+                added |= _done.Add(key);
+            }
+
+            if (added)
             {
                 SaveLocked();
             }
         }
     }
+
+    // ===== 记录的步骤 =====
+
+    // 这一组已合成并放进游戏目录
+    public static string GroupKey(string pack, string diff) => $"{pack}/group/{diff}";
+
+    // 整个替换的文件已放好
+    public static string FilesKey(string pack) => pack + "/files";
+
+    // 新版本不用的文件已删除
+    public static string DeleteKey(string pack) => pack + "/delete";
+
+    // 没有补丁的包已按清单核对完
+    public static string FullKey(string pack) => pack + "/full";
+
+    public static string PredownloadKey(string pack) => PredownloadPrefix + pack;
+
+    // 这一组合成失败过，继续时直接下载
+    public static string FallbackKey(string pack, string diff) => $"{FallbackPrefix}{pack}/{diff}";
+
+    // 下载好并核对过的补丁文件；校验值变了就对不上，需要重新核对
+    public static string VerifiedKey(string pack, ResourceFile file) => $"{VerifiedPrefix}{pack}/{file.Dest}/{file.Md5}";
 
     private void SaveLocked()
     {

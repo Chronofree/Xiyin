@@ -6,5 +6,11 @@ public sealed class FakeIndexSource(LauncherIndex? index) : IResourceIndexSource
 {
     public LauncherIndex? Index { get; set; } = index;
 
-    public Task<LauncherIndex?> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Index);
+    public LauncherIndex? Last { get; private set; }
+
+    public Task<LauncherIndex?> GetAsync(CancellationToken cancellationToken = default)
+    {
+        Last = Index ?? Last;
+        return Task.FromResult(Index);
+    }
 }

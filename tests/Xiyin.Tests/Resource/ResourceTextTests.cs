@@ -78,7 +78,7 @@ public sealed class ResourceTextTests
     [Fact]
     public void 任务卡_已完成和总量()
     {
-        Assert.Equal("62.0 GB / 100.0 GB · 23.5 MB/s · 约 4 分钟", ResourceText.Detail(Progress()));
+        Assert.Equal("62.0 GB / 100.0 GB · 下载 23.5 MB/s · 约 4 分钟", ResourceText.Detail(Progress()));
         Assert.Equal("62.0 GB / 100.0 GB", ResourceText.Detail(Progress(status: ResourceTaskStatus.Paused)));
     }
 
@@ -103,5 +103,13 @@ public sealed class ResourceTextTests
             ResourceText.Finished(Progress(ResourceOperation.Repair, ResourceTaskStatus.Completed, affected: 0))!.Text);
         Assert.Equal(NoticeKind.Error, ResourceText.Finished(Progress(status: ResourceTaskStatus.Failed))!.Kind);
         Assert.Null(ResourceText.Finished(Progress()));
+    }
+
+    [Theory]
+    [InlineData(ResourceStage.Patching)]
+    [InlineData(ResourceStage.Replacing)]
+    public void 任务卡_合成和替换时显示写入速度(ResourceStage stage)
+    {
+        Assert.Equal("62.0 GB / 100.0 GB · 写入 23.5 MB/s · 约 4 分钟", ResourceText.Detail(Progress(stage: stage)));
     }
 }

@@ -1,4 +1,5 @@
 ﻿using Xiyin.Core.Game;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Resource;
@@ -11,7 +12,7 @@ public interface IResourceUpdateService
     ResourceJob CreatePredownloadJob(string? targetVersion = null);
 }
 
-// 游戏更新：下载补丁 → 逐组合成、核对、放进游戏目录 → 删除旧文件 → 写版本记录
+// 游戏更新：核对已下载的补丁 → 下载补丁 → 逐组合成、放进游戏目录 → 整个替换的文件 → 删除旧文件 → 写版本记录
 // 预下载：只下载补丁，不动游戏文件
 // 已安装的包体一起处理，共用的资源包只处理一次
 // 精简模式跳过清单标记的资源；界面刚选的模式优先，继续或预下载后更新时沿用进度记录里的模式
@@ -30,10 +31,14 @@ public sealed class ResourceUpdateService(
 {
     private const string ApplyFolder = "apply";
     private const string FullFolder = "full";
+    private const string RedownloadFolder = "redownload";
 
     private readonly Func<string, long> _freeSpace = freeSpace ?? FreeSpaceOf;
 
-    private sealed record PackWork(ResourcePack Pack, ResourcePatch? Patch, PatchManifest? Manifest);
+    private sealed record PackWork(ResourcePack Pack, ResourcePatch? Patch, PatchManifest? Manifest)
+    {
+        public string Name => Pack.Name;
+    }
 
     // Local：已安装包体里最低的版本，进度记录按它区分
     private sealed record Plan(
@@ -43,6 +48,9 @@ public sealed class ResourceUpdateService(
         string Target,
         LauncherIndex Index,
         List<PackWork> Work);
+
+    // 同一个包、同一个下载地址的一批补丁文件
+    private sealed record DownloadBatch(string Pack, string BaseUrl, string Root, List<ResourceFile> Files);
 
     public ResourceJob CreateUpdateJob(string? targetVersion = null) =>
         new(ResourceOperation.Update, targetVersion, (context, token) => RunAsync(context, token, predownload: false));
@@ -64,59 +72,31 @@ public sealed class ResourceUpdateService(
         var journal = UpdateJournal.Load(staging, plan.Local);
         var mode = ResolveMode(journal, plan.Target);
 
-        var downloads = plan.Work
-            .Where(w => w.Manifest is not null)
-            .SelectMany(w => PendingDownloads(w, journal, mode).Select(f => (Work: w, File: f)))
-            .ToList();
-        EnsureSpace(plan, journal, staging, downloads.Select(d => (d.Work, d.File)), predownload, mode);
-
-        var groups = downloads
-            .GroupBy(d => (d.Work.Pack.Name, Base: d.File.FromFolder ?? d.Work.Patch!.BaseUrl))
-            .Select(g => (g.Key.Base, Root: PatchFolder(staging, g.Key.Name), Files: g.Select(d => d.File.File).ToList()))
-            .ToList();
-
-        // 续传：先核对已下载的部分，下载进度从已有的字节开始
-        var resume = new DownloadResume();
-        var partial = groups.Sum(g => FileDownloader.PartialBytes(g.Files, g.Root));
-        if (partial > 0)
-        {
-            context.SetStage(ResourceStage.Inspecting, partial);
-        }
-
-        long existing = 0;
-        foreach (var group in groups)
-        {
-            existing += await downloader.InspectAsync(group.Files, group.Root, resume, context.Transfer, token);
-        }
-
-        context.SetStage(ResourceStage.Downloading, groups.Sum(g => g.Files.Sum(f => f.Size)));
-        context.Transfer.AddExisting(existing);
         var cdns = new CdnPool(plan.Index.CdnUrls);
-        foreach (var group in groups)
-        {
-            await downloader.DownloadAllAsync(group.Files, group.Base, cdns, group.Root, context.Transfer, token, resume: resume);
-        }
-
+        await DownloadPatchesAsync(plan, staging, journal, mode, predownload, cdns, context, token);
         if (predownload)
         {
-            foreach (var work in plan.Work)
-            {
-                journal.MarkDone("predownload/" + work.Pack.Name);
-            }
-
+            journal.MarkDone(plan.Work.Select(w => UpdateJournal.PredownloadKey(w.Name)));
             return;
         }
 
-        foreach (var work in plan.Work)
+        // 合成和替换共用一个进度，已完成的部分直接计入；没有补丁的包之后按清单核对
+        var patchWorks = plan.Work.Where(w => w.Manifest is not null).ToList();
+        var applyTotal = patchWorks.Sum(w => ApplyBytes(w, mode));
+        if (applyTotal > 0)
         {
-            if (work.Manifest is { } manifest)
-            {
-                await ApplyPatchAsync(plan, work, manifest, mode, staging, journal, cdns, context, token);
-            }
-            else
-            {
-                await SyncFullPackAsync(plan, work, staging, journal, context, token);
-            }
+            context.SetStage(ResourceStage.Patching, applyTotal, patchWorks.Sum(w => AppliedBytes(w, journal, mode)));
+        }
+
+        var installer = new PatchGroupInstaller(applier, downloader, time);
+        foreach (var work in patchWorks)
+        {
+            await ApplyPatchAsync(plan, work, work.Manifest!, mode, staging, journal, installer, cdns, context, token);
+        }
+
+        foreach (var work in plan.Work.Where(w => w.Manifest is null))
+        {
+            await SyncFullPackAsync(plan, work, staging, journal, context, token);
         }
 
         context.SetStage(ResourceStage.Recording);
@@ -135,6 +115,60 @@ public sealed class ResourceUpdateService(
         DownloadDirectory.RemoveVersion(directory, plan.Target);
     }
 
+    // 核对已下载的部分 → 下载还缺的补丁；下载好的记进进度记录，之后不再核对
+    private async Task DownloadPatchesAsync(
+        Plan plan,
+        string staging,
+        UpdateJournal journal,
+        ResourceMode mode,
+        bool predownload,
+        CdnPool cdns,
+        ResourceTaskContext context,
+        CancellationToken token)
+    {
+        var downloads = plan.Work
+            .Where(w => w.Manifest is not null)
+            .SelectMany(w => PendingDownloads(w, journal, mode).Select(f => (Work: w, File: f)))
+            .ToList();
+        var batches = downloads
+            .GroupBy(d => (d.Work.Name, Base: d.File.FromFolder ?? d.Work.Patch!.BaseUrl))
+            .Select(g => new DownloadBatch(g.Key.Name, g.Key.Base, PatchFolder(staging, g.Key.Name), g.Select(d => d.File.File).ToList()))
+            .ToList();
+
+        var toCheck = batches
+            .SelectMany(b => b.Files.Select(f => new PatchCheckItem(b.Pack, f, ResourcePaths.Resolve(b.Root, f.Dest))))
+            .Where(item => PatchFileCheck.Needs(item, journal))
+            .ToList();
+        var partial = batches.Sum(b => FileDownloader.PartialBytes(b.Files, b.Root));
+        var inspect = partial + toCheck.Sum(item => item.Entry.Size);
+        if (inspect > 0)
+        {
+            context.SetStage(ResourceStage.Inspecting, inspect);
+        }
+
+        await PatchFileCheck.RunAsync(toCheck, journal, context.Transfer, token);
+        EnsureSpace(plan, journal, staging, downloads, predownload, mode);
+
+        var resume = new DownloadResume();
+        long existing = 0;
+        foreach (var batch in batches)
+        {
+            existing += await downloader.InspectAsync(batch.Files, batch.Root, resume, context.Transfer, token);
+        }
+
+        var total = batches.Sum(b => b.Files.Sum(f => f.Size));
+        Log.Info("资源", $"{(predownload ? "预下载" : "更新")} {plan.Local} → {plan.Target}，{mode} 模式，"
+            + $"补丁 {downloads.Count} 个共 {ResourceText.Size(total)}，本地已有 {ResourceText.Size(existing)}，"
+            + $"待合成 {plan.Work.Sum(w => PendingGroups(w, journal, mode).Count())} 组，整包核对 {plan.Work.Count(w => w.Manifest is null)} 个包");
+
+        context.SetStage(ResourceStage.Downloading, total, existing);
+        foreach (var batch in batches)
+        {
+            await downloader.DownloadAllAsync(batch.Files, batch.BaseUrl, cdns, batch.Root, context.Transfer, token, resume: resume);
+            journal.MarkDone(batch.Files.Select(f => UpdateJournal.VerifiedKey(batch.Pack, f)));
+        }
+    }
+
     private async Task<Plan?> PlanAsync(bool predownload, CancellationToken token)
     {
         var info = installs.Get() ?? throw new ResourceTaskException(ResourceError.GameNotFound);
@@ -149,7 +183,18 @@ public sealed class ResourceUpdateService(
             ResourceGuards.EnsureNotRunning(game, launcher, info.Directory);
         }
 
-        var index = await indexSource.GetAsync(token) ?? throw new ResourceTaskException(ResourceError.Network);
+        var index = await indexSource.GetAsync(token);
+        if (index is null && indexSource.Last is { } last)
+        {
+            Log.Warning("资源", "读取清单失败，用之前读到的清单继续");
+            index = last;
+        }
+
+        if (index is null)
+        {
+            throw new ResourceTaskException(ResourceError.Network);
+        }
+
         var release = predownload ? index.Predownload : index.Current;
         var installed = (release is null ? null : InstalledPacks.Resolve(release, info.Bundles))
             ?? throw new ResourceTaskException(ResourceError.VersionMismatch);
@@ -191,15 +236,30 @@ public sealed class ResourceUpdateService(
         return journal.Mode ?? ResourceMode.Full;
     }
 
-    // 已合成的组不再下载补丁，已放好的整个替换的文件不再下载
+    private static IEnumerable<PatchGroup> PendingGroups(PackWork work, UpdateJournal journal, ResourceMode mode) =>
+        work.Manifest?.GroupsFor(mode).Where(g => !journal.IsDone(UpdateJournal.GroupKey(work.Name, g.Diff))) ?? [];
+
+    private static long GroupBytes(PatchGroup group) => group.Targets.Sum(t => t.Size);
+
+    // 合成和替换阶段的总量
+    private static long ApplyBytes(PackWork work, ResourceMode mode) =>
+        work.Manifest!.GroupsFor(mode).Sum(GroupBytes) + work.Manifest.WholeFilesFor(mode).Sum(f => f.File.Size);
+
+    // 上次已经放进游戏目录的部分
+    private static long AppliedBytes(PackWork work, UpdateJournal journal, ResourceMode mode) =>
+        ApplyBytes(work, mode)
+        - PendingGroups(work, journal, mode).Sum(GroupBytes)
+        - (journal.IsDone(UpdateJournal.FilesKey(work.Name)) ? 0 : work.Manifest!.WholeFilesFor(mode).Sum(f => f.File.Size));
+
+    // 已合成的组和上次合成失败的组不再下载补丁，已放好的整个替换的文件不再下载
     private static IEnumerable<PatchFile> PendingDownloads(PackWork work, UpdateJournal journal, ResourceMode mode)
     {
         var manifest = work.Manifest!;
-        var diffs = manifest.GroupsFor(mode)
-            .Where(g => !journal.IsDone(GroupKey(work, g)))
+        var diffs = PendingGroups(work, journal, mode)
+            .Where(g => !journal.IsDone(UpdateJournal.FallbackKey(work.Name, g.Diff)))
             .Select(g => g.Diff)
             .ToHashSet(StringComparer.Ordinal);
-        HashSet<PatchFile> whole = journal.IsDone(FilesKey(work))
+        HashSet<PatchFile> whole = journal.IsDone(UpdateJournal.FilesKey(work.Name))
             ? []
             : manifest.WholeFilesFor(mode).ToHashSet();
         return manifest.Files.Where(f => diffs.Contains(f.File.Dest) || whole.Contains(f));
@@ -217,7 +277,7 @@ public sealed class ResourceUpdateService(
         long need = 0;
         foreach (var (work, file) in downloads)
         {
-            var path = ResourcePaths.Resolve(PatchFolder(staging, work.Pack.Name), file.File.Dest);
+            var path = ResourcePaths.Resolve(PatchFolder(staging, work.Name), file.File.Dest);
             if (!(File.Exists(path) && new FileInfo(path).Length == file.File.Size))
             {
                 need += file.File.Size;
@@ -229,8 +289,8 @@ public sealed class ResourceUpdateService(
             long apply = 0;
             foreach (var work in plan.Work)
             {
-                apply = Math.Max(apply, work.Manifest is { } manifest
-                    ? manifest.GroupsFor(mode).Where(g => !journal.IsDone(GroupKey(work, g))).Select(g => g.Targets.Sum(t => t.Size)).DefaultIfEmpty().Max()
+                apply = Math.Max(apply, work.Manifest is not null
+                    ? PendingGroups(work, journal, mode).Select(GroupBytes).DefaultIfEmpty().Max()
                     : work.Pack.Size);
             }
 
@@ -243,6 +303,7 @@ public sealed class ResourceUpdateService(
         }
     }
 
+    // 逐组装进游戏目录 → 整个替换的文件 → 删除新版本不用的文件；每一步记进进度记录
     private async Task ApplyPatchAsync(
         Plan plan,
         PackWork work,
@@ -250,57 +311,34 @@ public sealed class ResourceUpdateService(
         ResourceMode mode,
         string staging,
         UpdateJournal journal,
+        PatchGroupInstaller installer,
         CdnPool cdns,
         ResourceTaskContext context,
         CancellationToken token)
     {
         var directory = plan.Info.Directory;
-        var patchFolder = PatchFolder(staging, work.Pack.Name);
+        var patchFolder = PatchFolder(staging, work.Name);
         var output = Path.Combine(staging, ApplyFolder);
-        var groups = manifest.GroupsFor(mode).Where(g => !journal.IsDone(GroupKey(work, g))).ToList();
+        var redownload = Path.Combine(staging, RedownloadFolder, work.Name);
+        var groups = manifest.GroupsFor(mode).ToList();
 
         ResourceGuards.EnsureNotRunning(game, launcher, directory);
-        context.SetStage(ResourceStage.Patching, groups.Sum(g => g.Targets.Sum(t => t.Size)));
-        foreach (var group in groups)
+        for (var i = 0; i < groups.Count; i++)
         {
-            var size = group.Targets.Sum(t => t.Size);
-            long written = 0;
-            ResetFolder(output);
-
-            var diffPath = ResourcePaths.Resolve(patchFolder, group.Diff);
-            var patched = await TryApplyAsync(directory, diffPath, output, group, bytes =>
+            if (!journal.IsDone(UpdateJournal.GroupKey(work.Name, groups[i].Diff)))
             {
-                Interlocked.Add(ref written, bytes);
-                context.Transfer.AddDownloaded(bytes);
-            }, token);
-
-            if (!patched)
-            {
-                // 合成失败或结果不对：这一组的新文件整个下载
-                ResetFolder(output);
-                await downloader.DownloadAllAsync(
-                    group.Targets, work.Pack.BaseUrl, cdns, output, new TransferProgress(size, time), token);
+                var group = new PatchGroupWork(work.Name, work.Pack.BaseUrl, directory, patchFolder, output, redownload, groups[i], i + 1, groups.Count);
+                await installer.InstallAsync(group, journal, cdns, context, token);
             }
-
-            context.Transfer.AddDownloaded(size - Interlocked.Read(ref written));
-
-            // 这一组放进游戏目录，之后不再响应暂停
-            foreach (var target in group.Targets)
-            {
-                GameFileSync.MoveInto(ResourcePaths.Resolve(output, target.Dest), ResourcePaths.Resolve(directory, target.Dest));
-            }
-
-            journal.MarkDone(GroupKey(work, group));
-            TryDeleteFile(diffPath);
         }
 
-        TryDeleteFolder(output);
+        SafeFile.TryDeleteFolder(output);
+        SafeFile.TryDeleteFolder(redownload);
 
-        if (!journal.IsDone(FilesKey(work)))
+        if (!journal.IsDone(UpdateJournal.FilesKey(work.Name)))
         {
-            var whole = manifest.WholeFilesFor(mode).ToList();
-            context.SetStage(ResourceStage.Replacing, whole.Sum(f => f.File.Size));
-            foreach (var file in whole)
+            context.ChangeStage(ResourceStage.Replacing);
+            foreach (var file in manifest.WholeFilesFor(mode))
             {
                 var source = ResourcePaths.Resolve(patchFolder, file.File.Dest);
                 if (File.Exists(source))
@@ -311,10 +349,10 @@ public sealed class ResourceUpdateService(
                 context.Transfer.AddExisting(file.File.Size);
             }
 
-            journal.MarkDone(FilesKey(work));
+            journal.MarkDone(UpdateJournal.FilesKey(work.Name));
         }
 
-        if (!journal.IsDone(DeleteKey(work)))
+        if (!journal.IsDone(UpdateJournal.DeleteKey(work.Name)))
         {
             // 新版本还要用的路径不删
             var keep = manifest.Groups.SelectMany(g => g.Targets).Select(t => t.Dest)
@@ -322,47 +360,18 @@ public sealed class ResourceUpdateService(
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var dest in manifest.DeleteFiles.Where(d => !keep.Contains(d)))
             {
-                TryDeleteFile(ResourcePaths.Resolve(directory, dest));
+                SafeFile.TryDelete(ResourcePaths.Resolve(directory, dest));
             }
 
-            journal.MarkDone(DeleteKey(work));
+            journal.MarkDone(UpdateJournal.DeleteKey(work.Name));
         }
-    }
-
-    private async Task<bool> TryApplyAsync(
-        string directory, string diffPath, string output, PatchGroup group, Action<long> onWritten, CancellationToken token)
-    {
-        if (!File.Exists(diffPath))
-        {
-            return false;
-        }
-
-        try
-        {
-            await applier.ApplyAsync(directory, diffPath, output, onWritten, token);
-        }
-        catch (Exception) when (!token.IsCancellationRequested)
-        {
-            return false;
-        }
-
-        var ignored = new TransferProgress(0, time);
-        foreach (var target in group.Targets)
-        {
-            if (!await GameFileVerifier.IsIntactAsync(target, ResourcePaths.Resolve(output, target.Dest), ignored, token))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     // 没有对应补丁：按新版本清单核对，下载不同的文件
     private async Task SyncFullPackAsync(
         Plan plan, PackWork work, string staging, UpdateJournal journal, ResourceTaskContext context, CancellationToken token)
     {
-        var key = work.Pack.Name + "/full";
+        var key = UpdateJournal.FullKey(work.Name);
         if (journal.IsDone(key))
         {
             return;
@@ -384,49 +393,6 @@ public sealed class ResourceUpdateService(
 
     private static string PatchFolder(string staging, string pack) => Path.Combine(staging, "patch", pack);
 
-    private static string GroupKey(PackWork work, PatchGroup group) => $"{work.Pack.Name}/group/{group.Diff}";
-
-    private static string FilesKey(PackWork work) => work.Pack.Name + "/files";
-
-    private static string DeleteKey(PackWork work) => work.Pack.Name + "/delete";
-
     private static long FreeSpaceOf(string directory) =>
         new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace;
-
-    private static void ResetFolder(string folder)
-    {
-        TryDeleteFolder(folder);
-        Directory.CreateDirectory(folder);
-    }
-
-    private static void TryDeleteFolder(string folder)
-    {
-        try
-        {
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, recursive: true);
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
-
-    private static void TryDeleteFile(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
 }

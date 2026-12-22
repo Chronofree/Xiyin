@@ -69,4 +69,27 @@ public sealed class UpdateJournalTests : IDisposable
 
         Assert.False(UpdateJournal.Load(_staging, "3.7.1").HasReplaced);
     }
+
+    [Fact]
+    public void 核对和合成失败的记录_不算已经替换_校验值变了就对不上()
+    {
+        var journal = UpdateJournal.Load(_staging, "3.8.0");
+        var file = new ResourceFile("a.krpdiff", "aaaa", 10, []);
+        journal.MarkDone(UpdateJournal.VerifiedKey("common", file));
+        journal.MarkDone(UpdateJournal.FallbackKey("common", "a.krpdiff"));
+
+        Assert.False(journal.HasReplaced);
+        Assert.True(journal.IsDone(UpdateJournal.VerifiedKey("common", file)));
+        Assert.False(journal.IsDone(UpdateJournal.VerifiedKey("common", file with { Md5 = "bbbb" })));
+    }
+
+    [Fact]
+    public void 一次记多个_重新读取后都在()
+    {
+        UpdateJournal.Load(_staging, "3.8.0").MarkDone(["common/files", "common/delete"]);
+
+        var loaded = UpdateJournal.Load(_staging, "3.8.0");
+        Assert.True(loaded.IsDone("common/files"));
+        Assert.True(loaded.IsDone("common/delete"));
+    }
 }

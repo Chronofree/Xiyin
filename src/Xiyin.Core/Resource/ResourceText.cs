@@ -61,7 +61,7 @@ public static class ResourceText
         {
             if (transfer.BytesPerSecond is { } speed && speed > 0)
             {
-                parts.Add(Speed(speed));
+                parts.Add(SpeedLabel(progress.Stage) + Speed(speed));
             }
 
             if (transfer.Remaining is { } remaining)
@@ -72,6 +72,14 @@ public static class ResourceText
 
         return string.Join(" · ", parts);
     }
+
+    // 下载阶段是网络速度，合成、替换时是写硬盘的速度
+    private static string SpeedLabel(ResourceStage stage) => stage switch
+    {
+        ResourceStage.Downloading => "下载 ",
+        ResourceStage.Patching or ResourceStage.Replacing => "写入 ",
+        _ => "处理 ",
+    };
 
     // 任务卡标题：正在下载 3.9.0、已暂停、更新出错
     public static string Title(ResourceProgress progress) => progress.Status switch

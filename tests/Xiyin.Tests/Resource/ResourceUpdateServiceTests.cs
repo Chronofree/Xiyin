@@ -175,6 +175,33 @@ public sealed class ResourceUpdateServiceTests : IDisposable
     private static Task UpdateAsync(ResourceUpdateService service) =>
         service.CreateUpdateJob().Run(new ResourceTaskContext(TimeProvider.System, () => { }), default);
 
+    // 记下每次换阶段，以及第一次进入合成时的进度
+    private sealed class StageRecorder
+    {
+        public StageRecorder() => Context = new ResourceTaskContext(TimeProvider.System, OnStageChanged);
+
+        public ResourceTaskContext Context { get; }
+
+        public List<ResourceStage> Stages { get; } = [];
+
+        public (long Total, long Done)? PatchingStart { get; private set; }
+
+        public TransferProgress? PatchingTransfer { get; private set; }
+
+        private void OnStageChanged()
+        {
+            Stages.Add(Context.Stage);
+            if (Context.Stage == ResourceStage.Patching && PatchingStart is null)
+            {
+                PatchingStart = (Context.Transfer.TotalBytes, Context.Transfer.DoneBytes);
+                PatchingTransfer = Context.Transfer;
+            }
+        }
+    }
+
+    private string StagedPatch(string dest) =>
+        ResourcePaths.Resolve(Path.Combine(DownloadDirectory.ForVersion(_game, New), "patch", "common"), dest);
+
     private static Task PredownloadAsync(ResourceUpdateService service) =>
         service.CreatePredownloadJob().Run(new ResourceTaskContext(TimeProvider.System, () => { }), default);
 
@@ -419,5 +446,103 @@ public sealed class ResourceUpdateServiceTests : IDisposable
 
         Assert.Equal(ResourceOperation.Predownload, job.Operation);
         Assert.Equal(New, job.TargetVersion);
+    }
+
+    [Fact]
+    public async Task 合成失败_改为下载时阶段显示下载_计入同一个进度()
+    {
+        _applier.Fail = true;
+        var recorder = new StageRecorder();
+
+        await CreateService().CreateUpdateJob().Run(recorder.Context, default);
+
+        AssertUpdated();
+        var patching = recorder.Stages.IndexOf(ResourceStage.Patching);
+        Assert.Equal(ResourceStage.Downloading, recorder.Stages[patching + 1]);
+
+        // 合成和替换共用一个进度：a 那一组 + 整个替换的 w
+        var transfer = recorder.PatchingTransfer!;
+        Assert.Equal(_aNew.Length + _w.Length, transfer.TotalBytes);
+        Assert.Equal(transfer.TotalBytes, transfer.DoneBytes);
+    }
+
+    [Fact]
+    public async Task 合成失败后中断_继续时直接下载_不再合成()
+    {
+        _applier.Fail = true;
+        var broken = (byte[])_aNew.Clone();
+        broken[0] ^= 0xFF;
+        Serve(CommonZip, "Client/a.pak", broken);
+
+        await Assert.ThrowsAsync<ResourceTaskException>(() => UpdateAsync(CreateService()));
+        Assert.Equal(new[] { Diff }, _applier.Calls);
+
+        Serve(CommonZip, "Client/a.pak", _aNew);
+        _applier.Fail = false;
+        _server.Requests.Clear();
+        await UpdateAsync(CreateService());
+
+        AssertUpdated();
+        Assert.Equal(new[] { Diff }, _applier.Calls);
+        Assert.DoesNotContain(FileRequests, u => u.EndsWith(".krpdiff", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 以前下载的补丁没核对过_内容不对_重新下载()
+    {
+        var wrong = (byte[])_diff.Clone();
+        wrong[0] ^= 0xFF;
+        Directory.CreateDirectory(Path.GetDirectoryName(StagedPatch(Diff))!);
+        System.IO.File.WriteAllBytes(StagedPatch(Diff), wrong);
+
+        await UpdateAsync(CreateService());
+
+        AssertUpdated();
+        Assert.Contains(FileRequests, u => u.EndsWith(Diff, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 以前下载的补丁没核对过_内容对_不再下载()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(StagedPatch(Diff))!);
+        System.IO.File.WriteAllBytes(StagedPatch(Diff), _diff);
+
+        await UpdateAsync(CreateService());
+
+        AssertUpdated();
+        Assert.DoesNotContain(FileRequests, u => u.EndsWith(Diff, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 继续时读不到清单_沿用之前读到的清单()
+    {
+        var served = (byte[])_eNew.Clone();
+        served[0] ^= 0xFF;
+        Serve(UhdZip, "Client/UHD/e.pak", served);
+        var service = CreateService();
+        await Assert.ThrowsAsync<ResourceTaskException>(() => UpdateAsync(service));
+
+        Serve(UhdZip, "Client/UHD/e.pak", _eNew);
+        _indexSource.Index = null;
+        await UpdateAsync(service);
+
+        AssertUpdated();
+    }
+
+    [Fact]
+    public async Task 继续时合成进度从已完成的部分算起()
+    {
+        var served = (byte[])_eNew.Clone();
+        served[0] ^= 0xFF;
+        Serve(UhdZip, "Client/UHD/e.pak", served);
+        await Assert.ThrowsAsync<ResourceTaskException>(() => UpdateAsync(CreateService()));
+
+        Serve(UhdZip, "Client/UHD/e.pak", _eNew);
+        var recorder = new StageRecorder();
+        await CreateService().CreateUpdateJob().Run(recorder.Context, default);
+
+        AssertUpdated();
+        long total = _aNew.Length + _w.Length;
+        Assert.Equal<(long, long)?>((total, total), recorder.PatchingStart);
     }
 }

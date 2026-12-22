@@ -17,11 +17,28 @@ public sealed class ResourceTaskContext(TimeProvider time, Action onStageChanged
     // 修复：发现并修复的文件数
     public int? AffectedFiles { get; set; }
 
-    // 进入新阶段，进度从 0 开始
-    public void SetStage(ResourceStage stage, long totalBytes = 0)
+    // 进入新阶段，进度从 existingBytes 开始
+    public void SetStage(ResourceStage stage, long totalBytes = 0, long existingBytes = 0)
     {
         Transfer = new TransferProgress(totalBytes, time);
+        Transfer.AddExisting(existingBytes);
         Stage = stage;
+        Log.Info("资源", totalBytes > 0
+            ? $"阶段 {stage}，共 {ResourceText.Size(totalBytes)}，已完成 {ResourceText.Size(existingBytes)}"
+            : $"阶段 {stage}");
+        onStageChanged();
+    }
+
+    // 只换阶段名，进度接着算（合成中途改为下载、替换）
+    public void ChangeStage(ResourceStage stage)
+    {
+        if (Stage == stage)
+        {
+            return;
+        }
+
+        Stage = stage;
+        Log.Info("资源", $"阶段 {stage}，进度接着算");
         onStageChanged();
     }
 
@@ -177,7 +194,12 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
                 return;
             }
 
-            Log.Info(Category, $"取消 {Describe(_job)}");
+            // 已完成的任务只是清掉，不算取消
+            if (_status != ResourceTaskStatus.Completed)
+            {
+                Log.Info(Category, $"取消 {Describe(_job)}");
+            }
+
             if (_status == ResourceTaskStatus.Running)
             {
                 _cancelRequested = true;
