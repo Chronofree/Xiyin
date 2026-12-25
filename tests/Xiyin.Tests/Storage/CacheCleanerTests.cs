@@ -32,7 +32,7 @@ public sealed class CacheCleanerTests : IDisposable
     [Fact]
     public void 没有缓存目录_大小为0_清除不出错()
     {
-        Assert.Equal(0, _cleaner.Measure());
+        Assert.Equal(0, _cleaner.Measure().Total);
         Assert.Equal(new CacheClearResult(0, 0), _cleaner.Clear());
     }
 
@@ -45,7 +45,39 @@ public sealed class CacheCleanerTests : IDisposable
         Write(_paths.CommunityImageDirectory, "c.png", 40);
         Write(_paths.DataDirectory, "data.db", 1000);
 
-        Assert.Equal(190, _cleaner.Measure());
+        Assert.Equal(190, _cleaner.Measure().Total);
+    }
+
+    [Fact]
+    public void 分类统计_第一帧算进壁纸()
+    {
+        Write(_paths.WallpaperCacheDirectory, "bg.mp4", 100);
+        Write(_paths.VideoFrameCacheDirectory, "a.jpg", 20);
+        Write(_paths.ScreenshotThumbnailDirectory, "b.jpg", 30);
+        Write(_paths.CommunityImageDirectory, "c.png", 40);
+
+        var usage = _cleaner.Measure();
+
+        Assert.Equal(new CacheUsage(120, 40, 30), usage);
+        Assert.Equal(190, usage.Total);
+        Assert.Equal(120, usage[CacheKind.Wallpaper]);
+        Assert.Equal(40, usage[CacheKind.CommunityImage]);
+        Assert.Equal(30, usage[CacheKind.Screenshot]);
+    }
+
+    [Fact]
+    public void 只清除一类_其他不动()
+    {
+        Write(_paths.WallpaperCacheDirectory, "bg.mp4", 100);
+        Write(_paths.VideoFrameCacheDirectory, "a.jpg", 20);
+        Write(_paths.ScreenshotThumbnailDirectory, "b.jpg", 30);
+        Write(_paths.CommunityImageDirectory, "c.png", 40);
+
+        Assert.Equal(new CacheClearResult(40, 0), _cleaner.ClearKind(CacheKind.CommunityImage));
+        Assert.Equal(new CacheUsage(120, 0, 30), _cleaner.Measure());
+
+        Assert.Equal(new CacheClearResult(120, 0), _cleaner.ClearKind(CacheKind.Wallpaper));
+        Assert.Equal(new CacheUsage(0, 0, 30), _cleaner.Measure());
     }
 
     [Fact]
@@ -59,7 +91,7 @@ public sealed class CacheCleanerTests : IDisposable
         var result = _cleaner.Clear();
 
         Assert.Equal(new CacheClearResult(140, 0), result);
-        Assert.Equal(0, _cleaner.Measure());
+        Assert.Equal(0, _cleaner.Measure().Total);
         Assert.True(Directory.Exists(_paths.WallpaperCacheDirectory));
         Assert.False(Directory.Exists(Path.Combine(_paths.WallpaperCacheDirectory, "30800")));
         Assert.True(File.Exists(database));
@@ -85,12 +117,16 @@ public sealed class CacheCleanerTests : IDisposable
     [Fact]
     public void 文字()
     {
-        Assert.Equal("壁纸、截图缩略图、社区图标 · 没有缓存", CacheText.Summary(0));
-        Assert.Equal("壁纸、截图缩略图、社区图标 · 共 126 MB", CacheText.Summary(126L * 1024 * 1024));
+        Assert.Equal("暂无缓存", CacheText.Summary(0));
+        Assert.Equal("已占用 126 MB，清除后将在需要时重新获取", CacheText.Summary(126L * 1024 * 1024));
 
-        Assert.Equal(new Notice(NoticeKind.Info, "没有需要清除的缓存", ""), CacheText.Cleared(new CacheClearResult(0, 0)));
+        Assert.Equal("暂无缓存", CacheText.Detail(CacheKind.CommunityImage, 0));
+        Assert.Equal("已占用 126 MB", CacheText.Detail(CacheKind.Wallpaper, 126L * 1024 * 1024));
+        Assert.Equal("已占用 126 MB，包括角色头像、武器图标与签到物品图标", CacheText.Detail(CacheKind.CommunityImage, 126L * 1024 * 1024));
+
+        Assert.Equal(new Notice(NoticeKind.Info, "暂无可清除的缓存", ""), CacheText.Cleared(new CacheClearResult(0, 0)));
         Assert.Equal(new Notice(NoticeKind.Success, "已清除 120 MB", ""), CacheText.Cleared(new CacheClearResult(120L * 1024 * 1024, 0)));
-        Assert.Equal(new Notice(NoticeKind.Success, "已清除 120 MB", "2 个文件正在使用，没有清除。"),
+        Assert.Equal(new Notice(NoticeKind.Success, "已清除 120 MB", "2 个文件正在使用，未能清除"),
             CacheText.Cleared(new CacheClearResult(120L * 1024 * 1024, 2)));
         Assert.Equal("缓存正在使用", CacheText.Cleared(new CacheClearResult(0, 1)).Title);
     }

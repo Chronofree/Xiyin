@@ -6,20 +6,23 @@ using Xiyin.Core.Logging;
 
 namespace Xiyin.Core.Gacha;
 
-// Portrait：竖版半身图，显示时取上半部分；Square：方形图标
+// Portrait：竖版半身图，显示时取上半部分；Square：方形图标；Avatar：官方头像，头发和饰品可以伸出圆外
 public enum GachaIconShape
 {
     Portrait,
 
     Square,
+
+    Avatar,
 }
 
 public sealed record GachaIcon(string Url, GachaIconShape Shape);
 
-// 图鉴里角色和武器的名称 → 图片地址
+// 图鉴里角色立绘、武器和头像的名称 → 图片地址
 public sealed record GachaIconIndex(
     IReadOnlyDictionary<string, string> Characters,
     IReadOnlyDictionary<string, string> Weapons,
+    IReadOnlyDictionary<string, string> Avatars,
     DateTimeOffset UpdatedAt)
 {
     public const string CharacterType = "角色";
@@ -27,8 +30,10 @@ public sealed record GachaIconIndex(
 
     public static bool Supports(string itemType) => itemType is CharacterType or WeaponType;
 
+    // 角色优先用头像，没有时用立绘
     public GachaIcon? Find(string name, string itemType) => itemType switch
     {
+        CharacterType when Avatars.TryGetValue(name, out var url) => new GachaIcon(url, GachaIconShape.Avatar),
         CharacterType when Characters.TryGetValue(name, out var url) => new GachaIcon(url, GachaIconShape.Portrait),
         WeaponType when Weapons.TryGetValue(name, out var url) => new GachaIcon(url, GachaIconShape.Square),
         _ => null,
@@ -93,7 +98,9 @@ public static class GachaIconParser
                 return null;
             }
 
-            return new GachaIconIndex(characters, weapons, updatedAt);
+            // 旧版本存的索引没有头像
+            var avatars = ReadMap(root, "avatars") ?? new Dictionary<string, string>();
+            return new GachaIconIndex(characters, weapons, avatars, updatedAt);
         }
         catch (JsonException)
         {
@@ -110,6 +117,7 @@ public static class GachaIconParser
             writer.WriteString("updatedAt", index.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
             WriteMap(writer, "characters", index.Characters);
             WriteMap(writer, "weapons", index.Weapons);
+            WriteMap(writer, "avatars", index.Avatars);
             writer.WriteEndObject();
         }
 
@@ -161,12 +169,13 @@ public interface IGachaIconSource
     Task<GachaIcon?> FindAsync(string name, string itemType);
 }
 
-// 索引存在本机；找不到某个名称或超过 7 天时，每次运行最多重新获取一次
+// 索引存在本机；找不到某个名称、角色还没有头像或超过 7 天时，每次运行最多重新获取一次
 public sealed class GachaIconSource(HttpClient http, string indexPath, TimeProvider time) : IGachaIconSource
 {
     public const string CatalogueUrl = CommunityApi.BaseUrl + "/wiki/core/catalogue/item/getPage";
     public const int CharacterCatalogue = 1105;
     public const int WeaponCatalogue = 1106;
+    public const int AvatarCatalogue = 1363;
 
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(7);
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
@@ -194,7 +203,7 @@ public sealed class GachaIconSource(HttpClient http, string indexPath, TimeProvi
 
             var found = _index?.Find(name, itemType);
             var stale = _index is null || time.GetUtcNow() - _index.UpdatedAt > MaxAge;
-            if ((found is null || stale) && !_refreshed)
+            if ((found is null or { Shape: GachaIconShape.Portrait } || stale) && !_refreshed)
             {
                 _refreshed = true;
                 if (await DownloadAsync() is { } fresh)
@@ -220,7 +229,15 @@ public sealed class GachaIconSource(HttpClient http, string indexPath, TimeProvi
             using var timeout = new CancellationTokenSource(RequestTimeout);
             var characters = await DownloadCatalogueAsync(CharacterCatalogue, timeout.Token);
             var weapons = await DownloadCatalogueAsync(WeaponCatalogue, timeout.Token);
-            return characters is null || weapons is null ? null : new GachaIconIndex(characters, weapons, time.GetUtcNow());
+            var avatars = await DownloadCatalogueAsync(AvatarCatalogue, timeout.Token);
+            if (characters is null || weapons is null)
+            {
+                return null;
+            }
+
+            // 头像读不到时先用上次的
+            return new GachaIconIndex(
+                characters, weapons, avatars ?? _index?.Avatars ?? new Dictionary<string, string>(), time.GetUtcNow());
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
         {

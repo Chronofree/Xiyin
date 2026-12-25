@@ -91,7 +91,7 @@ public static class HomeResourcePlanner
     public const string UpdateText = "更新游戏";
     public const string ResumeText = "继续更新";
 
-    public static readonly Notice BackgroundMissing = new(NoticeKind.Warning, "后台进程没有运行", "资源任务由后台进程执行，请稍后再试。");
+    public static readonly Notice BackgroundMissing = new(NoticeKind.Warning, "后台进程未运行", "资源任务由后台进程执行，请稍后再试。");
     public static readonly Notice GameRunning = new(NoticeKind.Info, "游戏运行中", "退出游戏后再更新。");
     public static readonly Notice LauncherRunning = new(NoticeKind.Warning, "官方启动器正在运行", "请先关闭官方启动器再更新。");
 
@@ -167,7 +167,7 @@ public static class HomeResourcePlanner
     {
         if (task is { Operation: ResourceOperation.Update, Status: ResourceTaskStatus.Paused or ResourceTaskStatus.Failed })
         {
-            return (HomeStartMode.ResumeUpdate, ResumeText, "上次更新没有完成，继续更新可以补齐");
+            return (HomeStartMode.ResumeUpdate, ResumeText, "上次更新未完成，可继续更新");
         }
 
         if (check is not { State: ResourceCheckState.UpdateAvailable })
@@ -176,7 +176,7 @@ public static class HomeResourcePlanner
         }
 
         var tip = staging.Interrupted
-            ? "上次更新没有完成，继续更新可以补齐"
+            ? "上次更新未完成，可继续更新"
             : staging.Predownloaded
                 ? $"{check.TargetVersion} 已预下载，从合成开始"
                 : $"{check.LocalVersion} → {check.TargetVersion} · 需下载约 {ResourceText.Size(check.DownloadBytes)}";
@@ -193,7 +193,7 @@ public static class HomeResourcePlanner
             return pre.Status switch
             {
                 ResourceTaskStatus.Paused => (HomeResourceButton.Predownloading, "预下载已暂停" + percent, "已暂停，点击继续", transfer.Fraction),
-                ResourceTaskStatus.Failed => (HomeResourceButton.Predownloading, "预下载出错",
+                ResourceTaskStatus.Failed => (HomeResourceButton.Predownloading, "预下载失败",
                     ResourceText.Error(pre.Error, pre.ErrorDetail) + "，点击重试", transfer.Fraction),
                 _ => (HomeResourceButton.Predownloading, "预下载中" + percent, ResourceText.Detail(pre) + "\n点击暂停", transfer.Fraction),
             };
@@ -207,7 +207,7 @@ public static class HomeResourcePlanner
 
         if (staging.Predownloaded)
         {
-            return (HomeResourceButton.Predownloaded, $"{check.TargetVersion} 已预下载", "开服后可以直接更新", 1);
+            return (HomeResourceButton.Predownloaded, $"{check.TargetVersion} 已预下载", "开服后可直接更新", 1);
         }
 
         var tip = $"需下载约 {ResourceText.Size(check.DownloadBytes)}";

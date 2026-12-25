@@ -127,12 +127,12 @@ public static class ResourceText
             $"磁盘空间不足，需要约 {Size(bytes)}",
         ResourceError.DiskFull => "磁盘空间不足",
         ResourceError.FileInUse => "文件被其他程序占用",
-        ResourceError.VerifyFailed => "下载的文件核对不通过",
+        ResourceError.VerifyFailed => "下载的文件校验未通过",
         ResourceError.PatchFailed => "补丁合成失败",
         ResourceError.GameNotFound => "未找到游戏",
         ResourceError.GameRunning => "游戏正在运行",
         ResourceError.LauncherRunning => "官方启动器正在运行",
-        ResourceError.VersionMismatch => "游戏版本和清单对不上，请重新检查更新",
+        ResourceError.VersionMismatch => "游戏版本与资源清单不一致，请重新检查更新",
         _ => "未知错误",
     };
 
@@ -142,7 +142,7 @@ public static class ResourceText
         ResourceTaskStatus.Completed => progress.Operation switch
         {
             ResourceOperation.Update => new Notice(NoticeKind.Success, $"已更新到 {progress.TargetVersion}", ""),
-            ResourceOperation.Predownload => new Notice(NoticeKind.Success, $"{progress.TargetVersion} 预下载完成", "开服后可以直接更新。"),
+            ResourceOperation.Predownload => new Notice(NoticeKind.Success, $"{progress.TargetVersion} 预下载完成", "开服后可直接更新。"),
             ResourceOperation.Install => new Notice(NoticeKind.Success, "安装完成", "游戏文件已就绪，可以开始游戏了。"),
             _ => new Notice(NoticeKind.Success, "校验完成", RepairResult(progress.AffectedFiles ?? 0)),
         },
@@ -154,7 +154,7 @@ public static class ResourceText
     };
 
     public static string RepairResult(int affected) =>
-        affected > 0 ? $"发现 {affected} 个文件有问题，已修复" : "文件都正常";
+        affected > 0 ? $"发现 {affected} 个文件有问题，已修复" : "所有文件均正常";
 
     public static string CheckedAt(DateTimeOffset checkedAt, DateTimeOffset now)
     {
@@ -163,6 +163,42 @@ public static class ResourceText
             ? $"检查于 {local:HH:mm}"
             : $"检查于 {local.Month}月{local.Day}日 {local:HH:mm}";
     }
+
+    // 状态区小字里的检查时间；沿用上次结果时说明最近一次失败了
+    public static string CheckNote(ResourceCheckResult? last, bool lastFailed, bool retrying, DateTimeOffset now)
+    {
+        if (last is null)
+        {
+            return "";
+        }
+
+        var checkedAt = CheckedAt(last.CheckedAt, now);
+        if (!lastFailed || last.State == ResourceCheckState.Failed)
+        {
+            return checkedAt;
+        }
+
+        return checkedAt + (retrying ? " · 本次检查失败，稍后自动重试" : " · 最近一次检查失败");
+    }
+
+    // 已下载的大小，只有下载阶段的进度是下载量；不知道时为 0
+    public static long DownloadedBytes(ResourceProgress progress) =>
+        progress.Stage == ResourceStage.Downloading ? progress.Transfer.DoneBytes : 0;
+
+    // 取消任务的确认框
+    public static string CancelNote(StagedDownload? files, long downloadedBytes) => files switch
+    {
+        null => "暂无已下载的文件，取消后需要重新开始。",
+        { IsReplacing: true } => "更新已开始替换游戏文件，已下载的文件会保留，用于完成更新。",
+        _ => $"{Downloaded(downloadedBytes)}会在 {DownloadDiscarder.Delay.TotalMinutes:0} 分钟后删除，退出汐音时也会删除。\n"
+            + "删除前可继续下载，无需重新开始。",
+    };
+
+    // 取消后的提示条
+    public static string DiscardNote(PendingDiscard pending) =>
+        $"{Downloaded(pending.Bytes)}将在 {pending.DueAt.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)} 删除。";
+
+    private static string Downloaded(long bytes) => bytes > 0 ? $"已下载的 {Size(bytes)} " : "已下载的文件";
 
     // 校验修复不显示版本
     private static string WithVersion(string action, ResourceProgress progress) =>

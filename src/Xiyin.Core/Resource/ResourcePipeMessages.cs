@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.Resource;
 
@@ -9,6 +10,12 @@ public enum ResourceCommandKind
     Pause,
     Resume,
     Cancel,
+
+    // 用户取消：停止任务，已下载的文件稍后删除
+    CancelAndDiscard,
+
+    // 立即删除取消的任务下载的文件
+    DeleteDiscarded,
 
     // 限速等设置改了，后台重新读取
     Settings,
@@ -126,7 +133,7 @@ public static class ResourcePipeCodec
             }
 
             return TryEnum<ResourceOperation>(root, "operation", out var operation)
-                ? new ResourceCommand(kind, id, operation, StringOf(root, "target"))
+                ? new ResourceCommand(kind, id, operation, root.ReadString("target"))
                 : null;
         }
         catch (JsonException)
@@ -141,7 +148,7 @@ public static class ResourcePipeCodec
         {
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
-            switch (StringOf(root, "type"))
+            switch (root.ReadString("type"))
             {
                 case "reply":
                     return root.TryGetProperty("id", out var id) && id.TryGetInt32(out var number)
@@ -178,15 +185,15 @@ public static class ResourcePipeCodec
         }
 
         var error = TryEnum<ResourceError>(task, "error", out var value) ? value : ResourceError.None;
-        var remaining = DoubleOf(task, "remaining") is { } seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
+        var remaining = task.ReadDouble("remaining") is { } seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
         var transfer = new TransferSnapshot(
-            (long)(DoubleOf(task, "done") ?? 0),
-            (long)(DoubleOf(task, "total") ?? 0),
-            DoubleOf(task, "speed"),
+            (long)(task.ReadDouble("done") ?? 0),
+            (long)(task.ReadDouble("total") ?? 0),
+            task.ReadDouble("speed"),
             remaining);
-        var affected = DoubleOf(task, "affected") is { } count ? (int)count : (int?)null;
+        var affected = task.ReadDouble("affected") is { } count ? (int)count : (int?)null;
         return new ResourceProgress(
-            operation, StringOf(task, "target"), status, stage, transfer, error, StringOf(task, "detail"), affected);
+            operation, task.ReadString("target"), status, stage, transfer, error, task.ReadString("detail"), affected);
     }
 
     // 枚举按名称写，首字母小写
@@ -201,17 +208,11 @@ public static class ResourcePipeCodec
         where T : struct, Enum
     {
         value = default;
-        return StringOf(element, name) is { Length: > 0 } text
+        return element.ReadString(name) is { Length: > 0 } text
             && char.IsLetter(text[0])
             && Enum.TryParse(text, ignoreCase: true, out value)
             && Enum.IsDefined(value);
     }
-
-    private static string? StringOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
-    private static double? DoubleOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
 
     private static string Json(Action<Utf8JsonWriter> write)
     {

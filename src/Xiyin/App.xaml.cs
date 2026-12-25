@@ -10,6 +10,7 @@ using Xiyin.Core.Game;
 using Xiyin.Core.Lifecycle;
 using Xiyin.Core.Logging;
 using Xiyin.Core.PlayTime;
+using Xiyin.Core.Resource;
 using Xiyin.Core.Storage;
 using Xiyin.Features.AccountInfo;
 using Xiyin.Features.Gacha;
@@ -68,9 +69,18 @@ public partial class App : Application
         Services.GetRequiredService<IGameWatcher>().Start();
         Services.GetRequiredService<GameExitRefresher>().Start();
         Services.GetRequiredService<ResourceTaskMonitor>().Start(dispatcher);
+        RefreshWallpaperOnNewVersion(dispatcher);
         Services.GetRequiredService<AppUpdateCoordinator>().Start(
             Services.GetRequiredService<WindowHost>().Current,
             Environment.GetCommandLineArgs());
+    }
+
+    // 官方开放新版本时壁纸也会换期
+    private static void RefreshWallpaperOnNewVersion(DispatcherQueue dispatcher)
+    {
+        var wallpaper = Services.GetRequiredService<WallpaperService>();
+        Services.GetRequiredService<OnlineVersionWatcher>().Changed += () =>
+            dispatcher.TryEnqueue(() => _ = wallpaper.RefreshAsync());
     }
 
     private void OnRedirected(object? sender, AppActivationArguments e) =>
@@ -96,9 +106,10 @@ public partial class App : Application
         services.AddTransient<HomeViewModel>();
         services.AddTransient<SettingViewModel>();
         services.AddTransient<PlayTimeViewModel>();
-        services.AddTransient<GachaViewModel>();
         services.AddTransient<ScreenshotViewModel>();
-        services.AddTransient<AccountInfoViewModel>();
+        // 页面和里面的几个视图共用一份
+        services.AddSingleton<AccountInfoViewModel>();
+        services.AddSingleton<GachaViewModel>();
         services.AddTransient<LoginViewModel>();
         services.AddTransient<SignViewModel>();
         services.AddTransient<TowerViewModel>();

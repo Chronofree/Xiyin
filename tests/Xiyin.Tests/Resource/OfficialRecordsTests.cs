@@ -141,6 +141,15 @@ public sealed class OfficialRecordsTests : IDisposable
     }
 
     [Fact]
+    public void 去掉一个包体_其他字段原样_内容不对时不动()
+    {
+        var both = OfficialRecords.UpdateConfig(Config, "HD", "3.7.1", ["common", "hd"]);
+
+        Assert.Equal(Config, OfficialRecords.RemoveFromConfig(both, "hd"));
+        Assert.Equal("{坏的", OfficialRecords.RemoveFromConfig("{坏的", "HD"));
+    }
+
+    [Fact]
     public void 不留下临时文件()
     {
         Write();

@@ -87,7 +87,7 @@ public sealed class GameWatcherTests
         _watcher.RefreshNow();
 
         _monitor.ProcessIds.Clear();
-        _clock.Now = T0.AddSeconds(2);
+        _clock.Now = T0.AddSeconds(10);
         _watcher.RefreshNow();
 
         Assert.Equal(GameEventKind.Stopped, _events[^1].Kind);

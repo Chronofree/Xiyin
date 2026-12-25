@@ -104,6 +104,39 @@ public sealed class AppUpdateInstallerTests : IDisposable
     }
 
     [Fact]
+    public void 替换后_不再需要的旧文件移到old()
+    {
+        WriteApp("Xiyin.exe", "旧程序");
+        WriteApp("onnxruntime.dll", "不再需要");
+        WriteApp("DirectML.dll", "新版本又带上");
+        var staging = AppUpdateInstaller.Stage(Zip(("Xiyin.exe", "新程序"), ("DirectML.dll", "新库")), _app);
+
+        AppUpdateInstaller.Apply(_app, staging);
+
+        Assert.False(File.Exists(AppFile("onnxruntime.dll")));
+        Assert.True(File.Exists(Path.Combine(_app, AppUpdateInstaller.OldFolder, "onnxruntime.dll")));
+        Assert.Equal("新库", File.ReadAllText(AppFile("DirectML.dll")));
+    }
+
+    [Fact]
+    public void 不再需要的旧文件被占用_跳过_更新照常完成()
+    {
+        WriteApp("Xiyin.exe", "旧程序");
+        WriteApp("onnxruntime.dll", "被占用");
+        WriteApp("DirectML.dll", "没被占用");
+        var staging = AppUpdateInstaller.Stage(Zip(("Xiyin.exe", "新程序")), _app);
+
+        using (new FileStream(AppFile("onnxruntime.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            AppUpdateInstaller.Apply(_app, staging);
+        }
+
+        Assert.Equal("新程序", File.ReadAllText(AppFile("Xiyin.exe")));
+        Assert.True(File.Exists(AppFile("onnxruntime.dll")));
+        Assert.False(File.Exists(AppFile("DirectML.dll")));
+    }
+
+    [Fact]
     public void 替换失败_旧文件全部移回()
     {
         WriteApp("Xiyin.exe", "旧程序");

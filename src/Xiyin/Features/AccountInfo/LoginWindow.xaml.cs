@@ -1,6 +1,7 @@
 ﻿using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -8,12 +9,17 @@ using Microsoft.Web.WebView2.Core;
 using Windows.Graphics;
 using WinRT.Interop;
 using Xiyin.Core.Community;
+using Xiyin.Core.Windowing;
 
 namespace Xiyin.Features.AccountInfo;
 
 // 登录窗口：短信登录（滑块验证在网页里完成）或手动填写已有的登录信息
 public sealed partial class LoginWindow : Window
 {
+    // 宽、高，按 100% 缩放
+    private const int DefaultWidth = 440;
+    private const int DefaultHeight = 700;
+
     private const string AssetHost = "xiyin-assets.example";
 
     private static LoginWindow? _current;
@@ -27,24 +33,45 @@ public sealed partial class LoginWindow : Window
 
     public LoginViewModel ViewModel { get; } = App.Services.GetRequiredService<LoginViewModel>();
 
-    private LoginWindow(ElementTheme theme)
+    private LoginWindow(ElementTheme theme, XamlRoot owner)
     {
         InitializeComponent();
         Root.RequestedTheme = theme;
         SystemBackdrop = new MicaBackdrop();
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
-        var scale = GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new SizeInt32((int)(440 * scale), (int)(700 * scale)));
+        PlaceOver(owner);
 
         Captcha.WebMessageReceived += OnWebMessage;
         Closed += OnClosed;
     }
 
-    public static void Open(ElementTheme theme)
+    // owner：打开它的窗口，登录窗口放在它中间
+    public static void Open(ElementTheme theme, XamlRoot owner)
     {
-        _current ??= new LoginWindow(theme);
+        _current ??= new LoginWindow(theme, owner);
         _current.Activate();
+    }
+
+    private void PlaceOver(XamlRoot root)
+    {
+        var owner = AppWindow.GetFromWindowId(root.ContentIslandEnvironment.AppWindowId);
+        var area = DisplayArea.GetFromWindowId(owner.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var scale = root.RasterizationScale;
+        var target = WindowLayout.CenterOver(
+            WindowLayout.ToPixels(DefaultWidth, scale),
+            WindowLayout.ToPixels(DefaultHeight, scale),
+            new PixelRect(owner.Position.X, owner.Position.Y, owner.Size.Width, owner.Size.Height),
+            new PixelRect(area.X, area.Y, area.Width, area.Height));
+        var rect = new RectInt32(target.X, target.Y, target.Width, target.Height);
+
+        // 移到缩放不同的屏幕时系统会改窗口大小，再设一次
+        var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+        AppWindow.MoveAndResize(rect);
+        if (GetDpiForWindow(WindowNative.GetWindowHandle(this)) != dpi)
+        {
+            AppWindow.MoveAndResize(rect);
+        }
     }
 
     public Visibility Has(string text) => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
@@ -145,7 +172,7 @@ public sealed partial class LoginWindow : Window
                 _ = SendSmsAsync(data);
                 break;
             case "error":
-                HideCaptcha("验证出错：" + data);
+                HideCaptcha("验证失败：" + data);
                 break;
             case "close":
                 HideCaptcha(null);

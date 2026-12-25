@@ -11,9 +11,6 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Xiyin.Core.About;
 using Xiyin.Core.AppUpdate;
 using Xiyin.Core.Gacha;
-using Xiyin.Core.Logging;
-using Xiyin.Core.Resource;
-using Xiyin.Core.Storage;
 using Xiyin.Services;
 using Xiyin.Themes;
 using DropShadow = Microsoft.UI.Composition.DropShadow;
@@ -26,10 +23,7 @@ public sealed partial class AboutPage : Page
 {
     private const int MaxStaggered = 4;
 
-    private const string LogDescription = "记录运行情况和错误，只保存在本机，不包含账号信息";
-
     private readonly AppUpdateCoordinator _updates = App.Services.GetRequiredService<AppUpdateCoordinator>();
-    private readonly string _logFolder = App.Services.GetRequiredService<DataPaths>().LogDirectory;
     private DropShadow? _glow;
     private SolidColorBrush? _glowBrush;
     private long _glowToken;
@@ -37,14 +31,13 @@ public sealed partial class AboutPage : Page
     public AboutPage()
     {
         InitializeComponent();
+        Maintenance.ContentMoved += offset => MotionHelper.PlayMoveFrom(LegalTextBlock, offset);
         Loaded += (_, _) =>
         {
             Build();
             PlayEnter();
             _updates.Changed += OnUpdatesChanged;
             RefreshUpdate();
-            LogHint.Text = "";
-            _ = RefreshLogUsageAsync();
         };
         Unloaded += (_, _) => _updates.Changed -= OnUpdatesChanged;
     }
@@ -116,106 +109,8 @@ public sealed partial class AboutPage : Page
 
     private void Project_Click(object sender, RoutedEventArgs e) => Open(AboutInfo.ProjectUrl);
 
-    // 网址或文件夹，用系统默认方式打开
-    private static void Open(string target) =>
-        Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true })?.Dispose();
-
-    // ===== 日志 =====
-
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
-
-    private async Task RefreshLogUsageAsync()
-    {
-        var (files, bytes) = await Task.Run(() => LogFiles.Usage(_logFolder));
-        LogSummary.Text = files == 0 ? $"{LogDescription} · 暂无日志" : $"{LogDescription} · 占用 {ResourceText.Size(bytes)}";
-    }
-
-    private void OpenLogs_Click(object sender, RoutedEventArgs e)
-    {
-        Directory.CreateDirectory(_logFolder);
-        Open(_logFolder);
-    }
-
-    // 导出最近 3 天的日志到桌面，并在资源管理器里选中
-    private async void ExportLogs_Click(object sender, RoutedEventArgs e)
-    {
-        var zip = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            $"汐音日志-{DateTime.Now:yyyyMMdd-HHmm}.zip");
-        ExportLogsButton.IsEnabled = false;
-        try
-        {
-            Log.Flush();
-            var count = await Task.Run(() => LogFiles.Export(_logFolder, zip, Today));
-            if (count == 0)
-            {
-                LogHint.Text = "没有可以导出的日志";
-                return;
-            }
-
-            Log.Info("日志", $"已导出 {count} 个文件");
-            LogHint.Text = $"已导出到桌面：{Path.GetFileName(zip)}";
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zip}\"") { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Warning("日志", "导出失败", ex);
-            LogHint.Text = "导出失败，桌面可能不能写入";
-        }
-        finally
-        {
-            ExportLogsButton.IsEnabled = true;
-        }
-    }
-
-    // 清理前确认；今天正在写入的日志保留
-    private async void ClearLogs_Click(object sender, RoutedEventArgs e)
-    {
-        var (files, bytes) = await Task.Run(() => LogFiles.Usage(_logFolder, Today));
-        if (files == 0)
-        {
-            LogHint.Text = "没有可以清理的日志，今天的日志会保留";
-            return;
-        }
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            RequestedTheme = ActualTheme,
-            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
-            Title = "清理日志",
-            Content = $"将删除 {files} 个日志文件，释放约 {ResourceText.Size(bytes)}。今天正在写入的日志会保留。",
-            PrimaryButtonText = "清理",
-            CloseButtonText = "取消",
-            DefaultButton = ContentDialogButton.Close,
-        };
-
-        try
-        {
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-            {
-                return;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Warning("日志", "确认框没能显示", ex);
-            return;
-        }
-
-        ClearLogsButton.IsEnabled = false;
-        try
-        {
-            var removed = await Task.Run(() => LogFiles.Clear(_logFolder, Today));
-            Log.Info("日志", $"已清理 {removed} 个文件");
-            LogHint.Text = removed < files ? $"已清理 {removed} 个文件，有些文件正在使用，没能删除" : $"已清理 {removed} 个文件";
-            await RefreshLogUsageAsync();
-        }
-        finally
-        {
-            ClearLogsButton.IsEnabled = true;
-        }
-    }
+    private static void Open(string url) =>
+        Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true })?.Dispose();
 
     // ===== 检查更新 =====
 
@@ -229,7 +124,7 @@ public sealed partial class AboutPage : Page
             null => "",
             { State: AppUpdateState.Available, Release: { } release } => $"有新版本 {AppVersions.Display(release.Version)}",
             { State: AppUpdateState.UpToDate } check => $"已是最新版本 · 检查于 {check.CheckedAt.ToLocalTime():HH:mm}",
-            _ => "检查失败，可以稍后再试或手动下载",
+            _ => "检查失败，请稍后重试或手动下载",
         };
         CheckUpdateButton.Content = last?.State == AppUpdateState.Available ? "查看更新" : "检查更新";
     }
@@ -246,7 +141,7 @@ public sealed partial class AboutPage : Page
         var wait = _updates.Updates.ManualWait();
         if (wait > TimeSpan.Zero)
         {
-            UpdateHint.Text = $"刚刚检查过，请 {Math.Ceiling(wait.TotalSeconds)} 秒后再试";
+            UpdateHint.Text = $"检查过于频繁，请在 {Math.Ceiling(wait.TotalSeconds)} 秒后重试";
             UpdateHint.Visibility = Visibility.Visible;
             return;
         }

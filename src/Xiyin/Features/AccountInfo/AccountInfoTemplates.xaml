@@ -1,0 +1,52 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    x:Class="Xiyin.Features.AccountInfo.AccountInfoTemplates"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:community="using:Xiyin.Core.Community"
+    xmlns:controls="using:Xiyin.Controls"
+    xmlns:local="using:Xiyin.Features.AccountInfo">
+
+    <Style x:Key="TileLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinCaptionTextStyle}">
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="TileHintStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinLabelStyle}">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- 小数字：本周、深塔、宝箱 -->
+    <DataTemplate x:Key="SmallTileTemplate" x:DataType="community:OverviewTile">
+        <Grid Background="Transparent" ToolTipService.ToolTip="{x:Bind Tooltip}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <controls:CommunityIcon Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Center"
+                                    Glyph="{x:Bind local:OverviewGlyphs.Of(Icon)}" GlyphSize="20"
+                                    Url="{x:Bind ImageUrl}" Visibility="{x:Bind HasIcon}" />
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="{x:Bind Label}" Style="{StaticResource TileLabelStyle}" />
+                <TextBlock Text="{x:Bind Value}"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                <TextBlock Text="{x:Bind Hint}" Style="{StaticResource TileHintStyle}" Visibility="{x:Bind HasHint}" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
+    <!-- 深塔、简报里的小卡 -->
+    <Style x:Key="AccountBoxStyle" TargetType="Border">
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{ThemeResource XiyinStrokeBrush}" />
+        <Setter Property="Background" Value="{ThemeResource XiyinLayerBrush}" />
+    </Style>
+
+    <!-- 数量有限的列表：不虚拟化，滚动时不重建元素 -->
+    <ItemsPanelTemplate x:Key="PlainListPanel">
+        <StackPanel />
+    </ItemsPanelTemplate>
+</ResourceDictionary>

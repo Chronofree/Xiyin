@@ -107,12 +107,9 @@ public sealed partial class NavIsland : UserControl
         }
 
         // 当前页面的图标弹一下
-        if (IsLoaded && MotionHelper.AnimationsEnabled)
+        if (IsLoaded)
         {
-            var visual = ElementCompositionPreview.GetElementVisual(MiniIcon);
-            visual.CenterPoint = new Vector3(MiniIcon.ActualSize / 2, 0);
-            visual.Scale = new Vector3(Motion.IslandIconPopScale, Motion.IslandIconPopScale, 1);
-            MotionHelper.SpringScale(MiniIcon, new Vector3(MiniIcon.ActualSize / 2, 0), 1f, Motion.SpringDamping);
+            MotionHelper.PlayPop(MiniIcon, Motion.IslandIconPopScale);
         }
     }
 
@@ -363,7 +360,7 @@ public sealed partial class NavIsland : UserControl
         MiniRing.Fraction = fraction;
         MiniPercent.Text = task.Status switch
         {
-            ResourceTaskStatus.Failed => "出错",
+            ResourceTaskStatus.Failed => "失败",
             ResourceTaskStatus.Paused => "暂停",
             _ => task.Transfer.TotalBytes > 0 ? $"{ResourceText.Percent(task.Transfer)}%" : "准备",
         };

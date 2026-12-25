@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Xiyin.Controls">
 
     <!-- 圆角 -->
     <CornerRadius x:Key="XiyinCardCornerRadius">12</CornerRadius>
@@ -12,6 +13,9 @@
     <!-- 页面内容区：左右 36；有工具栏的页面上边距 4（工具栏和灵动岛同一行），没有工具栏的从灵动岛下方开始（上边距 56） -->
     <Thickness x:Key="XiyinPagePadding">36,4,36,24</Thickness>
     <Thickness x:Key="XiyinPagePaddingNoToolbar">36,56,36,24</Thickness>
+
+    <!-- 和图标并排的文字上移 1：字体行框上方留白比下方多，直接居中会比图标低；不改变占用的高度 -->
+    <Thickness x:Key="XiyinIconTextMargin">0,-1,0,1</Thickness>
 
     <!-- 字体：西文和数字用 Segoe UI Variable，中文固定用微软雅黑，不随系统语言变化。
          微软雅黑只有常规和粗体：16 号以下的中文一律用常规体（粗体笔画会挤在一起），
@@ -100,20 +104,65 @@
         </Setter>
     </Style>
 
+    <!-- 凸起的按钮：实底按钮加投影，按下时投影收小，不能点时没有投影；只用于胶囊和圆形按钮 -->
+    <Style x:Key="XiyinRaisedButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Overlay.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Overlay.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
+                                        <Setter Target="ShadowPart.IsPressed" Value="True" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ShadowPart.Opacity" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <controls:SoftShadow x:Name="ShadowPart" ShadowColor="{ThemeResource XiyinShadowColor}" />
+                        <Grid x:Name="RootGrid"
+                              Background="{TemplateBinding Background}"
+                              BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}"
+                              CornerRadius="{TemplateBinding CornerRadius}">
+                            <Border x:Name="Overlay" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}" />
+                            <ContentPresenter Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              Padding="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- 强调色胶囊按钮：主题色附近色相偏移的斜向渐变，底边一道很细的暗线；
-         悬停稍亮，按下稍暗、文字变淡 -->
+         悬停稍亮，按下稍暗、文字变淡；带投影，按下时收小 -->
     <Style x:Key="XiyinAccentPillButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
         <Setter Property="Background" Value="{ThemeResource XiyinAccentGradientBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource XiyinOnAccentBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource AccentControlElevationBorderBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource XiyinAccentEdgeBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="28" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid x:Name="RootGrid"
-                          Background="{TemplateBinding Background}"
-                          CornerRadius="{TemplateBinding CornerRadius}">
+                    <Grid>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
@@ -126,20 +175,30 @@
                                     <VisualState.Setters>
                                         <Setter Target="Overlay.Background" Value="{ThemeResource XiyinAccentPressedBrush}" />
                                         <Setter Target="ContentPart.Opacity" Value="0.8" />
+                                        <Setter Target="ShadowPart.IsPressed" Value="True" />
                                     </VisualState.Setters>
                                 </VisualState>
-                                <VisualState x:Name="Disabled" />
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ShadowPart.Opacity" Value="0" />
+                                    </VisualState.Setters>
+                                </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Overlay" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}" />
-                        <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" />
-                        <ContentPresenter x:Name="ContentPart"
-                                          Content="{TemplateBinding Content}"
-                                          ContentTemplate="{TemplateBinding ContentTemplate}"
-                                          Foreground="{TemplateBinding Foreground}"
-                                          Padding="{TemplateBinding Padding}"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <controls:SoftShadow x:Name="ShadowPart" ShadowColor="{ThemeResource XiyinShadowColor}" />
+                        <Grid x:Name="RootGrid"
+                              Background="{TemplateBinding Background}"
+                              CornerRadius="{TemplateBinding CornerRadius}">
+                            <Border x:Name="Overlay" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}" />
+                            <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" />
+                            <ContentPresenter x:Name="ContentPart"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              Padding="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
@@ -209,7 +268,7 @@
     </Style>
 
     <!-- 页面共用 -->
-    <Style x:Key="XiyinRoundIconButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
+    <Style x:Key="XiyinRoundIconButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinRaisedButtonStyle}">
         <Setter Property="Width" Value="36" />
         <Setter Property="Height" Value="36" />
         <Setter Property="CornerRadius" Value="18" />
@@ -234,7 +293,7 @@
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
     </Style>
-    <Style x:Key="XiyinSmallPillButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
+    <Style x:Key="XiyinSmallPillButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinRaisedButtonStyle}">
         <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="16,0" />
         <Setter Property="CornerRadius" Value="18" />

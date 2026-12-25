@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using System.Text.Json;
+using Xiyin.Core.Common;
 using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Game;
@@ -112,7 +113,7 @@ public static class GameInstallInfoJson
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || StringOf(root, "directory") is not { } directory
+                || root.ReadString("directory") is not { } directory
                 || !root.TryGetProperty("bundles", out var array)
                 || array.ValueKind != JsonValueKind.Array)
             {
@@ -123,10 +124,10 @@ public static class GameInstallInfoJson
             foreach (var item in array.EnumerateArray())
             {
                 if (item.ValueKind == JsonValueKind.Object
-                    && StringOf(item, "name") is { } name
-                    && StringOf(item, "launchValue") is { } launchValue)
+                    && item.ReadString("name") is { } name
+                    && item.ReadString("launchValue") is { } launchValue)
                 {
-                    bundles.Add(new ResourceBundle(name, launchValue, StringOf(item, "version")));
+                    bundles.Add(new ResourceBundle(name, launchValue, item.ReadString("version")));
                 }
             }
 
@@ -143,9 +144,4 @@ public static class GameInstallInfoJson
             return null;
         }
     }
-
-    private static string? StringOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
 }

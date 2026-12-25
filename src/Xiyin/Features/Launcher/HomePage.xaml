@@ -7,7 +7,7 @@
     NavigationCacheMode="Required">
 
     <Page.Resources>
-        <!-- 信息卡里的一项：名称和数字排在一行，可以点 -->
+        <!-- 信息卡里的一项：图标、名称和数字排在一行，可以点 -->
         <Style x:Key="StatButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
             <Setter Property="Height" Value="30" />
             <Setter Property="Padding" Value="10,0" />
@@ -19,11 +19,13 @@
         <Style x:Key="StatValueStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="{StaticResource XiyinIconTextMargin}" />
             <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
         </Style>
         <Style x:Key="StatLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinCaptionTextStyle}">
             <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="{StaticResource XiyinIconTextMargin}" />
         </Style>
     </Page.Resources>
 
@@ -92,75 +94,81 @@
         </Border>
 
         <!-- 左下角：信息卡，和灵动岛、按钮同一种材质，高度与开始游戏相同 -->
-        <Border x:Name="InfoStrip"
-                Height="38"
-                Margin="24,0,0,24"
-                Padding="4,0"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Bottom"
-                CornerRadius="19"
-                Background="{ThemeResource XiyinFloatingBrush}"
-                BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}"
-                BorderThickness="1"
-                Visibility="{x:Bind ViewModel.ShowInfoCard, Mode=OneWay}">
-            <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource StatButtonStyle}"
-                        ToolTipService.ToolTip="资源管理"
-                        AutomationProperties.Name="游戏版本，打开资源管理页"
-                        Click="Resource_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="版本" Style="{StaticResource StatLabelStyle}" />
-                        <TextBlock Text="{x:Bind ViewModel.GameVersion, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource StatButtonStyle}"
-                        ToolTipService.ToolTip="游戏时长"
-                        AutomationProperties.Name="今日时长，打开时长页"
-                        Click="PlayTime_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="今日" Style="{StaticResource StatLabelStyle}" />
-                        <TextBlock Text="{x:Bind ViewModel.TodayText, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
-                    </StackPanel>
-                </Button>
-                <!-- 有社区账号且有数据时显示 -->
-                <Button Style="{StaticResource StatButtonStyle}"
-                        Visibility="{x:Bind ViewModel.ShowCommunityRows, Mode=OneWay}"
-                        ToolTipService.ToolTip="{x:Bind ViewModel.StaminaHint, Mode=OneWay}"
-                        AutomationProperties.Name="结晶波片，打开账号信息页"
-                        Click="AccountInfo_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="结晶波片" Style="{StaticResource StatLabelStyle}" />
-                        <TextBlock Text="{x:Bind ViewModel.StaminaText, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
-                    </StackPanel>
-                </Button>
+        <Grid x:Name="InfoStrip"
+              Height="38"
+              Margin="24,0,0,24"
+              HorizontalAlignment="Left"
+              VerticalAlignment="Bottom"
+              Visibility="{x:Bind ViewModel.ShowInfoCard, Mode=OneWay}">
+            <controls:SoftShadow ShadowColor="{ThemeResource XiyinShadowColor}" />
+            <Border Padding="4,0"
+                    CornerRadius="19"
+                    Background="{ThemeResource XiyinFloatingBrush}"
+                    BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}"
+                    BorderThickness="1">
+                <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource StatButtonStyle}"
+                            ToolTipService.ToolTip="资源管理"
+                            AutomationProperties.Name="游戏版本，打开资源管理页"
+                            Click="Resource_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE8EC;" FontSize="14" Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                            <TextBlock Text="版本" Style="{StaticResource StatLabelStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.GameVersion, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource StatButtonStyle}"
+                            ToolTipService.ToolTip="游戏时长"
+                            AutomationProperties.Name="今日时长，打开时长页"
+                            Click="PlayTime_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE823;" FontSize="14" Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                            <TextBlock Text="今日" Style="{StaticResource StatLabelStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.TodayText, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
+                        </StackPanel>
+                    </Button>
+                    <!-- 有社区账号且有数据时显示 -->
+                    <Button Style="{StaticResource StatButtonStyle}"
+                            Visibility="{x:Bind ViewModel.ShowCommunityRows, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.StaminaHint, Mode=OneWay}"
+                            AutomationProperties.Name="结晶波片，打开账号信息页"
+                            Click="AccountInfo_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <controls:CommunityIcon Width="18" Height="18" Glyph="&#xE945;" GlyphSize="14"
+                                                    Url="{x:Bind ViewModel.StaminaImageUrl, Mode=OneWay}" />
+                            <TextBlock Text="结晶波片" Style="{StaticResource StatLabelStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.StaminaText, Mode=OneWay}" Style="{StaticResource StatValueStyle}" />
+                        </StackPanel>
+                    </Button>
 
-                <Button Width="30"
-                        Height="30"
-                        VerticalAlignment="Center"
-                        CornerRadius="15"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Style="{StaticResource XiyinFloatingButtonStyle}"
-                        ToolTipService.ToolTip="更多"
-                        AutomationProperties.Name="更多">
-                    <FontIcon Glyph="&#xE712;" FontSize="14"
-                              Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
-                    <Button.Flyout>
-                        <MenuFlyout Placement="TopEdgeAlignedLeft">
-                            <MenuFlyoutItem Text="打开游戏目录"
-                                            Command="{x:Bind ViewModel.OpenGameDirectoryCommand}" />
-                            <MenuFlyoutItem Text="浏览截图"
-                                            Click="BrowseScreenshots_Click" />
-                            <MenuFlyoutItem Text="重新读取游戏信息"
-                                            Command="{x:Bind ViewModel.ReimportGameInfoCommand}" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="隐藏信息卡"
-                                            Command="{x:Bind ViewModel.HideInfoCardCommand}" />
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
-            </StackPanel>
-        </Border>
+                    <Button Width="30"
+                            Height="30"
+                            VerticalAlignment="Center"
+                            CornerRadius="15"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Style="{StaticResource XiyinFloatingButtonStyle}"
+                            ToolTipService.ToolTip="更多"
+                            AutomationProperties.Name="更多">
+                        <FontIcon Glyph="&#xE712;" FontSize="14"
+                                  Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="TopEdgeAlignedLeft">
+                                <MenuFlyoutItem Text="打开游戏目录"
+                                                Command="{x:Bind ViewModel.OpenGameDirectoryCommand}" />
+                                <MenuFlyoutItem Text="浏览截图"
+                                                Click="BrowseScreenshots_Click" />
+                                <MenuFlyoutItem Text="重新读取游戏信息"
+                                                Command="{x:Bind ViewModel.ReimportGameInfoCommand}" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="隐藏信息卡"
+                                                Command="{x:Bind ViewModel.HideInfoCardCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Grid>
 
         <!-- 开始游戏左边：预下载入口，没有可预下载的版本时不出现；进度环只在灵动岛上 -->
         <Button x:Name="ResourceButton"
@@ -170,7 +178,7 @@
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
                 CornerRadius="19"
-                Style="{StaticResource XiyinFloatingButtonStyle}"
+                Style="{StaticResource XiyinRaisedButtonStyle}"
                 Visibility="{x:Bind ViewModel.ShowResourceButton, Mode=OneWay}"
                 AutomationProperties.Name="{x:Bind ViewModel.ResourceButtonText, Mode=OneWay}"
                 Command="{x:Bind ViewModel.ResourceButtonCommand}">
@@ -189,6 +197,7 @@
                 <TextBlock x:Name="ResourceLabel"
                            Text="{x:Bind ViewModel.ResourceButtonText, Mode=OneWay}"
                            FontSize="14"
+                           Margin="{StaticResource XiyinIconTextMargin}"
                            VerticalAlignment="Center"
                            Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
             </StackPanel>
@@ -216,6 +225,7 @@
                 VerticalAlignment="Bottom"
                 CornerRadius="19"
                 Style="{StaticResource XiyinAccentPillButtonStyle}"
+                controls:SoftShadow.IsSuppressed="True"
                 Opacity="{x:Bind DimWhen(ViewModel.IsResourceBlocking), Mode=OneWay}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.StartToolTip, Mode=OneWay}"
                 Command="{x:Bind ViewModel.PrimaryActionCommand}">
@@ -234,6 +244,7 @@
                 <!-- 微软雅黑只有常规和粗体：14 号粗体笔画挤在一起，用常规体 -->
                 <TextBlock Text="{x:Bind ViewModel.ButtonText, Mode=OneWay}"
                            FontSize="14"
+                           Margin="{StaticResource XiyinIconTextMargin}"
                            VerticalAlignment="Center" />
             </StackPanel>
         </Button>

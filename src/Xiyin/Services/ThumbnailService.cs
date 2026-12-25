@@ -21,6 +21,7 @@ public sealed class ThumbnailService(DataPaths paths, TimeProvider time)
         var target = PathFor(item);
         if (File.Exists(target))
         {
+            CacheFiles.MarkUsed(target, time.GetUtcNow());
             return target;
         }
 

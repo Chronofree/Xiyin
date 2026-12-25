@@ -64,6 +64,48 @@ public static class OfficialRecords
         WriteAtomically(Path.Combine(gameDirectory, LocalResourcesFileName), LocalResources(files));
     }
 
+    // 删除一个包体：去掉它和它独有的资源包的记录；files 是剩下的包体的文件
+    // 最后才改 launcherDownloadConfig.json：前面出错时包体仍算已安装，可以再删一次
+    public static void Remove(
+        string gameDirectory,
+        string bundle,
+        IEnumerable<string> packNames,
+        IReadOnlyList<ResourceFile> files,
+        string backupRoot,
+        DateTimeOffset now)
+    {
+        Backup(gameDirectory, backupRoot, now);
+        WriteAtomically(Path.Combine(gameDirectory, LocalResourcesFileName), LocalResources(files));
+
+        // 文件夹或文件可能本来就没有
+        foreach (var record in packNames.Select(n => Path.Combine(gameDirectory, PackFolderName, n + ".json")).Where(File.Exists))
+        {
+            File.Delete(record);
+        }
+
+        var configPath = Path.Combine(gameDirectory, ConfigFileName);
+        if (ReadOrNull(configPath) is { } config)
+        {
+            WriteAtomically(configPath, RemoveFromConfig(config, bundle));
+        }
+    }
+
+    // 只去掉这个包体，其他字段原样保留；内容不对时原样返回
+    public static string RemoveFromConfig(string json, string bundle)
+    {
+        if (TryParse(json) is not { } root || root["bundles"] is not JsonObject bundles)
+        {
+            return json;
+        }
+
+        foreach (var key in bundles.Select(b => b.Key).Where(k => k.Equals(bundle, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            bundles.Remove(key);
+        }
+
+        return root.ToJsonString();
+    }
+
     // 只改当前包体的 version 和 state，其他字段原样保留
     public static string UpdateConfig(string? json, string bundle, string version, IReadOnlyList<string> packNames)
     {

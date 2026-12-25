@@ -1,7 +1,6 @@
 ﻿using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml.Controls;
 using Xiyin.Core.AppUpdate;
 using Xiyin.Core.Community;
 using Xiyin.Core.Game;
@@ -28,9 +27,9 @@ public sealed partial class SettingViewModel(
     IWindowSettings windowSettings,
     ISignSettings signSettings,
     IResourceSettings resourceSettings,
-    ICacheCleaner cacheCleaner,
-    DataPaths dataPaths,
-    IAppUpdateService appUpdates) : ObservableObject
+    IAppUpdateService appUpdates,
+    ICacheAutoCleaner cacheAutoCleaner,
+    DataPaths dataPaths) : ObservableObject
 {
     private const double DefaultSpeedLimitMb = 10;
     private const double BytesPerMb = 1024 * 1024;
@@ -74,17 +73,6 @@ public sealed partial class SettingViewModel(
 
     [ObservableProperty]
     public partial bool PlayVideo { get; set; }
-
-    [ObservableProperty]
-    public partial bool AutoCheckUpdate { get; set; }
-
-    partial void OnAutoCheckUpdateChanged(bool value)
-    {
-        if (!_isLoading)
-        {
-            appUpdates.AutoCheck = value;
-        }
-    }
 
     partial void OnWallpaperSourceIndexChanged(int value)
     {
@@ -145,9 +133,9 @@ public sealed partial class SettingViewModel(
             { Source: WallpaperSource.Official } =>
                 "",
             { CustomPath: null } =>
-                "未选择文件，使用默认壁纸",
+                "尚未选择文件，当前使用默认壁纸",
             { CustomPath: var path } when !WallpaperService.IsUsableCustomFile(path) =>
-                $"文件不可用，使用默认壁纸：{Path.GetFileName(path)}",
+                $"文件无法使用，当前使用默认壁纸：{Path.GetFileName(path)}",
             { CustomPath: var path } when WallpaperFormats.IsVideo(path) =>
                 $"视频：{Path.GetFileName(path)}",
             { CustomPath: var path } =>
@@ -299,7 +287,7 @@ public sealed partial class SettingViewModel(
     private static string ContrastWarning(RgbColor text, RgbColor cardBackground)
     {
         var ratio = ColorMath.ContrastRatio(text, cardBackground);
-        return ratio < 4.5 ? $"对比度 {ratio:0.0}:1，偏低，部分文字可能看不清" : "";
+        return ratio < 4.5 ? $"对比度为 {ratio:0.0}:1，低于建议的 4.5:1，部分文字可能难以辨认" : "";
     }
 
     [ObservableProperty]
@@ -307,6 +295,13 @@ public sealed partial class SettingViewModel(
     public partial string? GameDirectory { get; set; }
 
     public string GameDirectoryText => GameDirectory ?? "未找到游戏";
+
+    // 刚选的文件夹不是游戏目录
+    [ObservableProperty]
+    public partial bool IsDirectoryRejected { get; set; }
+
+    public string DirectoryRejectedText { get; } =
+        $"未在该文件夹中找到 {Xiyin.Core.Game.GameDirectory.StartExeName}，请重新选择";
 
 
     [ObservableProperty]
@@ -389,7 +384,7 @@ public sealed partial class SettingViewModel(
     {
         if (!IsCustomProgram || string.IsNullOrWhiteSpace(_customProgramPath))
         {
-            ProgramDescription = $"默认启动 {Xiyin.Core.Game.GameDirectory.StartExeName}";
+            ProgramDescription = $"使用默认启动程序 {Xiyin.Core.Game.GameDirectory.StartExeName}";
             ProgramToolTip = null;
             return;
         }
@@ -433,64 +428,40 @@ public sealed partial class SettingViewModel(
         resourceSettings.SetSpeedLimit(LimitSpeed ? (long)(mb * BytesPerMb) : null);
     }
 
-    [ObservableProperty]
-    public partial bool IsMessageOpen { get; set; }
-
-    [ObservableProperty]
-    public partial InfoBarSeverity MessageSeverity { get; set; }
-
-    [ObservableProperty]
-    public partial string MessageTitle { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string MessageText { get; set; } = "";
-
 
     // ===== 应用文件 =====
 
     public string DataDirectory => dataPaths.DataDirectory;
 
     [ObservableProperty]
-    public partial string CacheDescription { get; set; } = "正在统计…";
+    public partial bool AutoCheckUpdate { get; set; }
 
+    partial void OnAutoCheckUpdateChanged(bool value)
+    {
+        if (!_isLoading)
+        {
+            appUpdates.AutoCheck = value;
+        }
+    }
+
+    // 后台进程每次清理前读取
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ClearCacheCommand))]
-    public partial bool IsClearingCache { get; set; }
+    public partial bool AutoCleanCache { get; set; }
+
+    partial void OnAutoCleanCacheChanged(bool value)
+    {
+        if (!_isLoading)
+        {
+            cacheAutoCleaner.Enabled = value;
+        }
+    }
 
     [RelayCommand]
     private void OpenDataDirectory() =>
         Process.Start(new ProcessStartInfo { FileName = dataPaths.DataDirectory, UseShellExecute = true })?.Dispose();
 
-    private async Task RefreshCacheAsync()
-    {
-        var bytes = await Task.Run(cacheCleaner.Measure);
-        CacheDescription = CacheText.Summary(bytes);
-    }
-
-    // 结果直接写在说明里：页面顶部的提示条离这里太远
-    [RelayCommand(CanExecute = nameof(CanClearCache))]
-    private async Task ClearCacheAsync()
-    {
-        IsClearingCache = true;
-        try
-        {
-            var result = await Task.Run(cacheCleaner.Clear);
-            var notice = CacheText.Cleared(result);
-            CacheDescription = notice.Text.Length > 0 ? $"{notice.Title} · {notice.Text}" : notice.Title;
-        }
-        finally
-        {
-            IsClearingCache = false;
-        }
-    }
-
-    private bool CanClearCache() => !IsClearingCache;
-
-
     public void Load()
     {
-        _ = RefreshCacheAsync();
-
         _isLoading = true;
         try
         {
@@ -501,7 +472,6 @@ public sealed partial class SettingViewModel(
             // ===== 壁纸 =====
             WallpaperSourceIndex = (int)wallpaperSettings.Get().Source;
             PlayVideo = wallpaperSettings.Get().PlayVideo;
-            AutoCheckUpdate = appUpdates.AutoCheck;
             RefreshWallpaperDescription();
 
             // ===== 主页 =====
@@ -522,6 +492,10 @@ public sealed partial class SettingViewModel(
                 CloseAction.Exit => 1,
                 _ => -1,
             };
+
+            // ===== 应用文件 =====
+            AutoCheckUpdate = appUpdates.AutoCheck;
+            AutoCleanCache = cacheAutoCleaner.Enabled;
 
             GameDirectory = locator.Locate();
 
@@ -544,7 +518,7 @@ public sealed partial class SettingViewModel(
             {
                 0 => "未检测到已安装的包体",
                 1 => $"已安装：{installed[0].DisplayName}",
-                _ => $"已安装 {installed.Count} 个包体，默认使用清晰度最高的",
+                _ => $"已安装 {installed.Count} 个包体，默认使用清晰度最高的包体",
             };
         }
         finally
@@ -582,23 +556,14 @@ public sealed partial class SettingViewModel(
             return;
         }
 
-        if (locator.SetFromUserSelection(selected) is { } directory)
+        // 先关再开：连续选错时提示会重新出现一次
+        IsDirectoryRejected = false;
+        if (locator.SetFromUserSelection(selected) is null)
         {
-            ShowMessage(InfoBarSeverity.Success, "游戏目录已更新", directory);
-            Load();
+            IsDirectoryRejected = true;
+            return;
         }
-        else
-        {
-            ShowMessage(InfoBarSeverity.Error, "不是鸣潮的安装目录",
-                $"所选文件夹中没有 {Xiyin.Core.Game.GameDirectory.StartExeName}，请选择鸣潮的安装目录");
-        }
-    }
 
-    private void ShowMessage(InfoBarSeverity severity, string title, string text)
-    {
-        MessageSeverity = severity;
-        MessageTitle = title;
-        MessageText = text;
-        IsMessageOpen = true;
+        Load();
     }
 }

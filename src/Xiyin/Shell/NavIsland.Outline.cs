@@ -9,50 +9,64 @@ using GradientBrush = Microsoft.UI.Composition.CompositionLinearGradientBrush;
 
 namespace Xiyin.Shell;
 
-// 灵动岛底板的描边：画在合成层上，跟着裁剪形状一起变形
+// 灵动岛底板的底色、描边和投影：画在合成层上，跟着裁剪形状一起变形
 public sealed partial class NavIsland
 {
     private const float ShellHeight = 140;
 
+    private readonly List<(GradientStop Stop, long Token)> _watchedStops = [];
+    private GradientBrush? _fill;
     private GradientBrush? _stroke;
 
     private void Plate_Loaded(object sender, RoutedEventArgs e)
     {
-        if (_stroke is not null)
+        if (_fill is not null)
         {
             return;
         }
 
-        _stroke = CreateOutline();
-        StrokeSource.RegisterPropertyChangedCallback(Border.BorderBrushProperty, (_, _) => UpdateOutlineColors());
-        UpdateOutlineColors();
+        _fill = CreateGradient();
+        _stroke = CreateGradient();
+        DrawPlate(_fill, _stroke);
+        PlateShadow.Follow(_shape);
+
+        PlateSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => WatchFill());
+        PlateSource.RegisterPropertyChangedCallback(Border.BorderBrushProperty, (_, _) => CopyStops(PlateSource.BorderBrush, _stroke));
+        WatchFill();
+        CopyStops(PlateSource.BorderBrush, _stroke);
     }
 
-    // 和裁剪形状同步，往里缩半像素，上亮下暗
-    private GradientBrush CreateOutline()
+    // 从当前形状的顶部渐变到底部
+    private GradientBrush CreateGradient()
+    {
+        var brush = _shape.Compositor.CreateLinearGradientBrush();
+        brush.MappingMode = CompositionMappingMode.Absolute;
+        FollowShape(brush, "StartPoint", "Vector2(0, s.Offset.Y)");
+        FollowShape(brush, "EndPoint", "Vector2(0, s.Offset.Y + s.Size.Y)");
+        return brush;
+    }
+
+    // 底色用裁剪形状本身，描边往里缩半像素
+    private void DrawPlate(GradientBrush fill, GradientBrush stroke)
     {
         var compositor = _shape.Compositor;
+
+        var body = compositor.CreateSpriteShape(_shape);
+        body.FillBrush = fill;
 
         var outline = compositor.CreateRoundedRectangleGeometry();
         FollowShape(outline, "Size", "s.Size - Vector2(1, 1)");
         FollowShape(outline, "Offset", "s.Offset + Vector2(0.5, 0.5)");
         FollowShape(outline, "CornerRadius", "s.CornerRadius - Vector2(0.5, 0.5)");
-
-        var stroke = compositor.CreateLinearGradientBrush();
-        stroke.MappingMode = CompositionMappingMode.Absolute;
-        FollowShape(stroke, "StartPoint", "Vector2(0, s.Offset.Y)");
-        FollowShape(stroke, "EndPoint", "Vector2(0, s.Offset.Y + s.Size.Y)");
-
-        var sprite = compositor.CreateSpriteShape(outline);
-        sprite.StrokeBrush = stroke;
-        sprite.StrokeThickness = 1;
+        var edge = compositor.CreateSpriteShape(outline);
+        edge.StrokeBrush = stroke;
+        edge.StrokeThickness = 1;
 
         var visual = compositor.CreateShapeVisual();
         visual.Size = new Vector2(FullWidth, ShellHeight);
-        visual.Shapes.Add(sprite);
+        visual.Shapes.Add(body);
+        visual.Shapes.Add(edge);
         ElementCompositionPreview.SetElementChildVisual(Plate, visual);
-
-        return stroke;
     }
 
     private void FollowShape(CompositionObject target, string property, string expression)
@@ -62,18 +76,38 @@ public sealed partial class NavIsland
         target.StartAnimation(property, animation);
     }
 
-    // 描边颜色取自 XiyinFloatingStrokeBrush，深浅主题切换时跟着换
-    private void UpdateOutlineColors()
+    // 底色取自 XiyinFloatingBrush：换主题色时跟着渐变，切换深浅主题时换画刷
+    private void WatchFill()
     {
-        if (_stroke is null || StrokeSource.BorderBrush is not LinearGradientBrush source)
+        foreach (var (stop, token) in _watchedStops)
+        {
+            stop.UnregisterPropertyChangedCallback(GradientStop.ColorProperty, token);
+        }
+
+        _watchedStops.Clear();
+        if (PlateSource.Background is LinearGradientBrush source)
+        {
+            foreach (var stop in source.GradientStops)
+            {
+                var token = stop.RegisterPropertyChangedCallback(GradientStop.ColorProperty, (_, _) => CopyStops(PlateSource.Background, _fill));
+                _watchedStops.Add((stop, token));
+            }
+        }
+
+        CopyStops(PlateSource.Background, _fill);
+    }
+
+    private static void CopyStops(Brush? source, GradientBrush? target)
+    {
+        if (target is null || source is not LinearGradientBrush gradient)
         {
             return;
         }
 
-        _stroke.ColorStops.Clear();
-        foreach (var stop in source.GradientStops)
+        target.ColorStops.Clear();
+        foreach (var stop in gradient.GradientStops)
         {
-            _stroke.ColorStops.Add(_stroke.Compositor.CreateColorGradientStop((float)stop.Offset, stop.Color));
+            target.ColorStops.Add(target.Compositor.CreateColorGradientStop((float)stop.Offset, stop.Color));
         }
     }
 }

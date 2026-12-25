@@ -20,6 +20,9 @@ public sealed class FakeFileServer : HttpMessageHandler
 
     public bool IgnoreRange { get; set; }
 
+    // 每次读取内容前调用，参数是域名；用来推进测试时钟
+    public Action<string>? Reading { get; set; }
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri!;
@@ -52,12 +55,25 @@ public sealed class FakeFileServer : HttpMessageHandler
         if (range is { From: { } from, To: { } to } && !IgnoreRange)
         {
             var slice = data[(int)from..(int)(to + 1)];
-            var response = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(slice) };
+            var response = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = ContentOf(slice, uri.Host) };
             response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, data.Length);
             return Task.FromResult(response);
         }
 
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) });
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = ContentOf(data, uri.Host) });
+    }
+
+    private HttpContent ContentOf(byte[] data, string host) => Reading is { } reading
+        ? new StreamContent(new NotifyStream(data, () => reading(host)))
+        : new ByteArrayContent(data);
+
+    private sealed class NotifyStream(byte[] data, Action reading) : MemoryStream(data)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            reading();
+            return base.ReadAsync(buffer, cancellationToken);
+        }
     }
 
     // 一直不给数据，直到被取消

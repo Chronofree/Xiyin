@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Windows.System.Power;
 using WinRT.Interop;
+using Xiyin.Controls;
 using Xiyin.Core.Game;
 using Xiyin.Core.Logging;
 using Xiyin.Core.Theming;
@@ -173,34 +174,18 @@ public sealed partial class MainWindow : Window
     {
         BringToFront();
 
-        var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog
-        {
-            XamlRoot = RootGrid.XamlRoot,
-            RequestedTheme = RootGrid.ActualTheme,
-            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
-            Title = "关闭窗口",
-            Content = "选择“后台继续运行”，汐音会留在托盘里继续检测游戏、记录游戏时长，可以从托盘图标重新打开。这个选择会被记住，可以在设置中更改。",
-            PrimaryButtonText = "后台继续运行",
-            SecondaryButtonText = "退出汐音",
-            CloseButtonText = "取消",
-            DefaultButton = Microsoft.UI.Xaml.Controls.ContentDialogButton.Primary,
-        };
+        var dialog = Dialogs.Create(
+            "关闭窗口",
+            "选择“后台继续运行”后，汐音将驻留在托盘，继续检测游戏并记录游戏时长，可通过托盘图标重新打开。此选择会被保存，可在设置中更改。",
+            "后台继续运行");
+        dialog.SecondaryButtonText = "退出汐音";
 
-        try
+        return await Dialogs.ShowAsync(dialog, RootGrid, "窗口") switch
         {
-            var result = await dialog.ShowAsync();
-            return result switch
-            {
-                Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary => CloseAction.Tray,
-                Microsoft.UI.Xaml.Controls.ContentDialogResult.Secondary => CloseAction.Exit,
-                _ => null,
-            };
-        }
-        catch (Exception ex)
-        {
-            Log.Warning("窗口", "关闭询问没能显示", ex);
-            return null;
-        }
+            Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary => CloseAction.Tray,
+            Microsoft.UI.Xaml.Controls.ContentDialogResult.Secondary => CloseAction.Exit,
+            _ => null,
+        };
     }
 
     private void Unsubscribe()

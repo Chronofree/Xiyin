@@ -10,11 +10,16 @@ public sealed class PausedTaskStoreTests : IDisposable
     private readonly string _game = Path.Combine(Path.GetTempPath(), "xiyin-tests", Guid.NewGuid().ToString("N"));
     private readonly InMemorySettingStore _settings = new();
     private readonly PausedTaskStore _store;
+    private readonly GameInstallRequests _requests;
+    private readonly StagedDownloads _staged;
 
     public PausedTaskStoreTests()
     {
         Directory.CreateDirectory(_game);
         _store = new PausedTaskStore(_settings);
+        _requests = new GameInstallRequests(_settings);
+        _staged = new StagedDownloads(
+            new GameInstallStore(new FakeGameLocator(_game), _settings, new ResourceBundleReader()), _requests);
     }
 
     public void Dispose() => Directory.Delete(_game, recursive: true);
@@ -22,6 +27,12 @@ public sealed class PausedTaskStoreTests : IDisposable
     private static ResourceProgress Progress(
         ResourceOperation operation, ResourceTaskStatus status, string? target = "4.0.0") =>
         new(operation, target, status, ResourceStage.Downloading, new TransferSnapshot(960, 1000, null, null));
+
+    private static void Write(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.pak"), "x");
+    }
 
     private GameInstallInfo Info(string version = "3.8.0") =>
         new(_game, [new ResourceBundle("UHD", "uhd", version)], DateTimeOffset.UnixEpoch);
@@ -38,11 +49,21 @@ public sealed class PausedTaskStoreTests : IDisposable
     }
 
     [Theory]
+    [InlineData(ResourceOperation.Update, "4.0.0")]
+    [InlineData(ResourceOperation.Repair, "3.8.0")]
+    [InlineData(ResourceOperation.Install, null)]
+    public void 其他暂停的任务_也记下来(ResourceOperation operation, string? target)
+    {
+        _store.Save(Progress(operation, ResourceTaskStatus.Paused, target));
+
+        Assert.Equal(new PausedTask(operation, target, ResourceStage.Downloading, 960, 1000), _store.Take());
+    }
+
+    [Theory]
     [InlineData(ResourceOperation.Predownload, ResourceTaskStatus.Running)]
     [InlineData(ResourceOperation.Predownload, ResourceTaskStatus.Failed)]
-    [InlineData(ResourceOperation.Repair, ResourceTaskStatus.Paused)]
-    [InlineData(ResourceOperation.Install, ResourceTaskStatus.Paused)]
-    public void 不是暂停的预下载或更新_清除记录(ResourceOperation operation, ResourceTaskStatus status)
+    [InlineData(ResourceOperation.Repair, ResourceTaskStatus.Completed)]
+    public void 没有暂停的任务_清除记录(ResourceOperation operation, ResourceTaskStatus status)
     {
         _store.Save(Progress(ResourceOperation.Update, ResourceTaskStatus.Paused));
 
@@ -71,13 +92,13 @@ public sealed class PausedTaskStoreTests : IDisposable
     public void 预下载_临时目录还在且没下载完_可以恢复()
     {
         var task = new PausedTask(ResourceOperation.Predownload, "4.0.0", ResourceStage.Downloading, 960, 1000);
-        Assert.False(task.IsCurrent(Info()));
+        Assert.False(task.IsCurrent(Info(), _staged));
 
         Directory.CreateDirectory(DownloadDirectory.ForVersion(_game, "4.0.0"));
-        Assert.True(task.IsCurrent(Info()));
+        Assert.True(task.IsCurrent(Info(), _staged));
 
         UpdateJournal.Load(DownloadDirectory.ForVersion(_game, "4.0.0"), "3.8.0").MarkDone("predownload/common");
-        Assert.False(task.IsCurrent(Info()));
+        Assert.False(task.IsCurrent(Info(), _staged));
     }
 
     [Fact]
@@ -85,8 +106,31 @@ public sealed class PausedTaskStoreTests : IDisposable
     {
         var task = new PausedTask(ResourceOperation.Update, "4.0.0", ResourceStage.Downloading, 1, 2);
 
-        Assert.True(task.IsCurrent(Info()));
-        Assert.False(task.IsCurrent(Info("4.0.0")));
-        Assert.False(task.IsCurrent(null));
+        Assert.True(task.IsCurrent(Info(), _staged));
+        Assert.False(task.IsCurrent(Info("4.0.0"), _staged));
+        Assert.False(task.IsCurrent(null, _staged));
+    }
+
+    [Fact]
+    public void 校验修复_有已下载的文件且版本没变_可以恢复()
+    {
+        var task = new PausedTask(ResourceOperation.Repair, "3.8.0", ResourceStage.Downloading, 1, 2);
+        Assert.False(task.IsCurrent(Info(), _staged));
+
+        Write(DownloadDirectory.ForVersion(_game, "3.8.0"));
+        Assert.True(task.IsCurrent(Info(), _staged));
+        Assert.False(task.IsCurrent(Info("4.0.0"), _staged));
+    }
+
+    [Fact]
+    public void 安装_还没有游戏也可以恢复()
+    {
+        var target = Path.Combine(_game, "New");
+        var task = new PausedTask(ResourceOperation.Install, null, ResourceStage.Downloading, 1, 2);
+        Write(DownloadDirectory.ForVersion(target, "3.8.0"));
+        Assert.False(task.IsCurrent(null, _staged));
+
+        _requests.Set(new GameInstallRequest(target, ["UHD"]));
+        Assert.True(task.IsCurrent(null, _staged));
     }
 }

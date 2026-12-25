@@ -19,7 +19,7 @@ public sealed class ResourceStatusPlannerTests
     {
         var view = ResourceStatusPlanner.Plan(null, null, ResourceStaging.None, "3.8.0", checking: false);
 
-        Assert.Equal(new ResourceStatusView("3.8.0", "还没有检查", ResourcePrimaryAction.Check, "检查更新"), view);
+        Assert.Equal(new ResourceStatusView("3.8.0", "尚未检查", ResourcePrimaryAction.Check, "检查更新"), view);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public sealed class ResourceStatusPlannerTests
         var view = ResourceStatusPlanner.Plan(
             Check(ResourceCheckState.UpdateAvailable), null, new ResourceStaging(true, true), "3.8.0", false);
 
-        Assert.StartsWith("上次更新没有完成", view.Summary);
+        Assert.StartsWith("上次更新未完成", view.Summary);
         Assert.Equal("继续更新", view.ActionText);
     }
 
@@ -83,6 +83,34 @@ public sealed class ResourceStatusPlannerTests
         var view = ResourceStatusPlanner.Plan(Check(ResourceCheckState.UpToDate), null, ResourceStaging.None, "3.8.0", checking: true);
 
         Assert.Equal("正在检查更新…", view.Summary);
+    }
+
+    [Theory]
+    [InlineData(ResourceCheckState.UpToDate, false, false, ResourceStatusIcon.UpToDate)]
+    [InlineData(ResourceCheckState.UpdateAvailable, false, false, ResourceStatusIcon.Update)]
+    [InlineData(ResourceCheckState.UpdateAvailable, true, false, ResourceStatusIcon.Update)]
+    [InlineData(ResourceCheckState.UpdateAvailable, true, true, ResourceStatusIcon.Warning)]
+    [InlineData(ResourceCheckState.PredownloadAvailable, false, false, ResourceStatusIcon.Predownload)]
+    [InlineData(ResourceCheckState.PredownloadAvailable, true, false, ResourceStatusIcon.UpToDate)]
+    [InlineData(ResourceCheckState.GameNotFound, false, false, ResourceStatusIcon.Warning)]
+    [InlineData(ResourceCheckState.BundleUnknown, false, false, ResourceStatusIcon.Warning)]
+    [InlineData(ResourceCheckState.Failed, false, false, ResourceStatusIcon.Error)]
+    public void 图标跟着状态变(ResourceCheckState state, bool predownloaded, bool interrupted, ResourceStatusIcon icon)
+    {
+        var view = ResourceStatusPlanner.Plan(Check(state), null, new ResourceStaging(predownloaded, interrupted), "3.8.0", false);
+
+        Assert.Equal(icon, view.Icon);
+    }
+
+    [Fact]
+    public void 图标_正在检查_有任务时不变()
+    {
+        var check = Check(ResourceCheckState.UpdateAvailable);
+
+        Assert.Equal(ResourceStatusIcon.Checking, ResourceStatusPlanner.Plan(check, null, ResourceStaging.None, "3.8.0", true).Icon);
+        Assert.Equal(
+            ResourceStatusIcon.Update,
+            ResourceStatusPlanner.Plan(check, TaskWith(ResourceTaskStatus.Running), ResourceStaging.None, "3.8.0", true).Icon);
     }
 
     [Fact]

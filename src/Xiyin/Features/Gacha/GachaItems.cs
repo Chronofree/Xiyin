@@ -1,12 +1,11 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Xiyin.Core.Gacha;
 
 namespace Xiyin.Features.Gacha;
 
-public sealed partial class PoolCardItem : ObservableObject
+public sealed partial class PoolCardItem
 {
     private readonly Action<PoolCardItem> _select;
 
@@ -20,8 +19,7 @@ public sealed partial class PoolCardItem : ObservableObject
         Hint = GachaText.PoolHint(stats);
         IsGuaranteedNext = stats.NextIsGuaranteed;
         SkipsFirstFiveStar = stats.SkipsFirstFiveStar;
-        Fill = new GridLength(stats.PityProgress, GridUnitType.Star);
-        Rest = new GridLength(1 - stats.PityProgress, GridUnitType.Star);
+        PityProgress = stats.PityProgress;
     }
 
     [RelayCommand]
@@ -43,15 +41,10 @@ public sealed partial class PoolCardItem : ObservableObject
 
     public bool SkipsFirstFiveStar { get; }
 
-    public GridLength Fill { get; }
+    // 0 到 1
+    public double PityProgress { get; }
 
-    public GridLength Rest { get; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedOpacity))]
-    public partial bool IsSelected { get; set; }
-
-    public double SelectedOpacity => IsSelected ? 1 : 0;
+    public bool IsSelected { get; set; }
 }
 
 // 五星记录的一行；图标加载前显示名称首字
@@ -79,16 +72,18 @@ public sealed partial class FiveStarRow : ObservableObject
 
     public required string Tooltip { get; init; }
 
-    public GridLength Fill { get; init; }
+    // 抽数条的长度，0 到 1
+    public double Fill { get; init; }
 
-    public GridLength Rest { get; init; }
+    // 切换卡池前同一行的长度
+    public double FillFrom { get; private set; }
 
     public double BarOpacity => IsPending ? 0.5 : IsExcluded ? 0.35 : 1;
 
     public double PullsOpacity => IsExcluded ? 0.5 : 1;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowInitial), nameof(ShowPortrait), nameof(ShowSquare))]
+    [NotifyPropertyChangedFor(nameof(ShowInitial), nameof(ShowPortrait), nameof(ShowSquare), nameof(ShowAvatar))]
     public partial ImageSource? Icon { get; set; }
 
     public GachaIconShape IconShape { get; private set; }
@@ -99,13 +94,16 @@ public sealed partial class FiveStarRow : ObservableObject
 
     public bool ShowSquare => Icon is not null && IconShape == GachaIconShape.Square;
 
+    public bool ShowAvatar => Icon is not null && IconShape == GachaIconShape.Avatar;
+
     public void SetIcon(ImageSource icon, GachaIconShape shape)
     {
         IconShape = shape;
         Icon = icon;
     }
 
-    public static IReadOnlyList<FiveStarRow> Build(GachaPoolStats stats, DateTimeOffset now)
+    // previous：现在显示的各行，抽数条从它们的长度开始变
+    public static IReadOnlyList<FiveStarRow> Build(GachaPoolStats stats, DateTimeOffset now, IReadOnlyList<FiveStarRow> previous)
     {
         var rows = new List<FiveStarRow>(stats.FiveStars.Count + 1);
 
@@ -117,8 +115,7 @@ public sealed partial class FiveStarRow : ObservableObject
                 IsPending = true,
                 PullsText = GachaText.Count(stats.SinceFiveStar),
                 Tooltip = $"距上一个五星已抽 {stats.SinceFiveStar} 次",
-                Fill = Star(stats.Fraction(stats.SinceFiveStar)),
-                Rest = Star(1 - stats.Fraction(stats.SinceFiveStar)),
+                Fill = stats.PityProgress,
             });
         }
 
@@ -137,15 +134,17 @@ public sealed partial class FiveStarRow : ObservableObject
                 PullsText = GachaText.Count(pull.Pulls),
                 DateText = GachaText.ShortDate(pull.Record.Time, now),
                 Tooltip = pull.Excluded ? GachaText.FiveStarTooltip(pull) + " · 不计入统计" : GachaText.FiveStarTooltip(pull),
-                Fill = Star(stats.Fraction(pull.Pulls)),
-                Rest = Star(1 - stats.Fraction(pull.Pulls)),
+                Fill = stats.Fraction(pull.Pulls),
             });
+        }
+
+        for (var i = 0; i < Math.Min(rows.Count, previous.Count); i++)
+        {
+            rows[i].FillFrom = previous[i].Fill;
         }
 
         return rows;
     }
-
-    private static GridLength Star(double value) => new(value, GridUnitType.Star);
 }
 
 public sealed class RecordRowItem(GachaRecordRow row, string poolName)

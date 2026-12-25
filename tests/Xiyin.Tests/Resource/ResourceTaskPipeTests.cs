@@ -1,4 +1,6 @@
-﻿using Xiyin.Core.Resource;
+﻿using Xiyin.Core.Game;
+using Xiyin.Core.Resource;
+using Xiyin.Tests.Fakes;
 
 namespace Xiyin.Tests.Resource;
 
@@ -8,7 +10,10 @@ public sealed class ResourceTaskPipeTests : IDisposable
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private readonly string _pipeName = "Xiyin.Tests." + Guid.NewGuid().ToString("N");
+    private readonly string _game = Path.Combine(Path.GetTempPath(), "xiyin-tests", Guid.NewGuid().ToString("N"));
+    private readonly InMemorySettingStore _settings = new();
     private readonly ResourceTaskRunner _runner = new(TimeProvider.System);
+    private readonly DownloadDiscarder _discarder;
     private readonly List<(ResourceOperation Operation, string? Target)> _created = [];
     private readonly ResourceTaskServer _server;
     private readonly ResourceTaskClient _client;
@@ -16,6 +21,14 @@ public sealed class ResourceTaskPipeTests : IDisposable
 
     public ResourceTaskPipeTests()
     {
+        Directory.CreateDirectory(_game);
+        _discarder = new DownloadDiscarder(
+            _runner,
+            new StagedDownloads(
+                new GameInstallStore(new FakeGameLocator(_game), _settings, new ResourceBundleReader()),
+                new GameInstallRequests(_settings)),
+            new PendingDiscardStore(_settings),
+            TimeProvider.System);
         _server = CreateServer();
         _client = new ResourceTaskClient(_pipeName);
     }
@@ -25,11 +38,14 @@ public sealed class ResourceTaskPipeTests : IDisposable
         _client.Dispose();
         _server.Dispose();
         _runner.Cancel();
+        _discarder.Dispose();
+        Directory.Delete(_game, recursive: true);
     }
 
     private ResourceTaskServer CreateServer() => new(
         _pipeName,
         _runner,
+        _discarder,
         (operation, target) =>
         {
             lock (_created)
@@ -110,6 +126,32 @@ public sealed class ResourceTaskPipeTests : IDisposable
     }
 
     [Fact]
+    public async Task 取消并删除_立即删除后收到通知()
+    {
+        var folder = DownloadDirectory.ForVersion(_game, "3.9.0");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.pak"), "x");
+        var store = new PendingDiscardStore(_settings);
+        var recorded = 0;
+        _discarder.Changed += () => Interlocked.Increment(ref recorded);
+        await ConnectAsync();
+        await _client.StartTaskAsync(ResourceOperation.Update, "3.9.0");
+        await WaitUntilAsync(() => _client.Current is { Status: ResourceTaskStatus.Running });
+
+        Assert.True(await _client.CancelAndDiscardAsync());
+        await WaitUntilAsync(() => _client.Current is null && Volatile.Read(ref recorded) == 1);
+        Assert.NotNull(store.Get());
+        Assert.True(Directory.Exists(folder));
+
+        var changed = 0;
+        _client.Changed += () => Interlocked.Increment(ref changed);
+        Assert.True(await _client.DeleteDiscardedAsync());
+        await WaitUntilAsync(() => Volatile.Read(ref changed) > 0);
+        Assert.False(Directory.Exists(folder));
+        Assert.Null(store.Get());
+    }
+
+    [Fact]
     public async Task 没有暂停的任务_不能继续()
     {
         await ConnectAsync();
@@ -120,7 +162,7 @@ public sealed class ResourceTaskPipeTests : IDisposable
     [Fact]
     public async Task 改了限速_通知后台重新读取()
     {
-        var settings = new ResourceSettings(new Fakes.InMemorySettingStore());
+        var settings = new ResourceSettings(new InMemorySettingStore());
         using var client = new ResourceTaskClient(_pipeName, settings);
         _server.Start();
         client.Start();

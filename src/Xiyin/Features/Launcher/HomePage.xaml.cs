@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using DropShadow = Microsoft.UI.Composition.DropShadow;
@@ -38,12 +37,12 @@ public sealed partial class HomePage : Page
         ViewModel.GameMissing += (_, _) => ShowGameChoices();
         ViewModel.ChooseMode = (operation, check, free) => GameDialogs.ChooseModeAsync(XamlRoot, ActualTheme, operation, check, free);
 
-        AddPressFeedback(StartButton);
-        AddPressFeedback(ResourceButton);
+        MotionHelper.AddPressFeedback(StartButton);
+        MotionHelper.AddPressFeedback(ResourceButton);
         ResourceButton.PointerEntered += (_, _) => ViewModel.IsResourceHovered = true;
         ResourceButton.PointerExited += (_, _) => ViewModel.IsResourceHovered = false;
         ResourceButton.PointerCaptureLost += (_, _) => ViewModel.IsResourceHovered = false;
-        AddPressFeedback(VideoButton);
+        MotionHelper.AddPressFeedback(VideoButton);
 
         VideoStrip.PointerEntered += (_, _) => SetPointerInVideoStrip(true);
         VideoStrip.PointerExited += (_, _) => SetPointerInVideoStrip(false);
@@ -172,16 +171,4 @@ public sealed partial class HomePage : Page
     public double GlowWhen(bool dimmed) => dimmed ? 0 : 1;
 
     private void BrowseScreenshots_Click(object sender, RoutedEventArgs e) => AppNavigation.Go(AppPage.Screenshot);
-
-    private static void AddPressFeedback(Button button)
-    {
-        button.AddHandler(PointerPressedEvent,
-            new PointerEventHandler((_, _) => MotionHelper.AnimateScale(button, Motion.ButtonPressScale, Motion.Press)),
-            handledEventsToo: true);
-        button.AddHandler(PointerReleasedEvent,
-            new PointerEventHandler((_, _) => MotionHelper.AnimateScale(button, 1f, Motion.Press)),
-            handledEventsToo: true);
-        button.PointerExited += (_, _) => MotionHelper.AnimateScale(button, 1f, Motion.Press);
-        button.PointerCaptureLost += (_, _) => MotionHelper.AnimateScale(button, 1f, Motion.Press);
-    }
 }

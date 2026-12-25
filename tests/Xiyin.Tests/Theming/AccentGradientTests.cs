@@ -34,11 +34,30 @@ public sealed class AccentGradientTests
     [InlineData("#E07A5F")] // 珊瑚
     [InlineData("#8B7BE0")] // 紫藤
     [InlineData("#5FA36A")] // 苔绿
+    [InlineData("#0B6E78")] // 默认青（浅色主题）
     public void 各种主题色_渐变一样明显(string hex)
     {
         var g = AccentGradient.For(RgbColor.TryParse(hex)!.Value);
 
-        Assert.InRange(ColorMath.OklabDistance(g.Start, g.End), 0.10, 0.15);
+        Assert.InRange(ColorMath.OklabDistance(g.Start, g.End), 0.12, 0.16);
+    }
+
+    [Theory]
+    [InlineData("#898AD2")]
+    [InlineData("#5CC8D0")]
+    [InlineData("#2BA6B5")]
+    [InlineData("#E07A5F")]
+    [InlineData("#8B7BE0")]
+    [InlineData("#5FA36A")]
+    [InlineData("#0B6E78")]
+    public void 渐变两端_文字都看得清(string hex)
+    {
+        var accent = RgbColor.TryParse(hex)!.Value;
+        var text = ColorMath.ChooseTextOn(accent);
+        var g = AccentGradient.For(accent);
+
+        Assert.True(ColorMath.ContrastRatio(g.Start, text) >= 3.8);
+        Assert.True(ColorMath.ContrastRatio(g.End, text) >= 3.8);
     }
 
     [Fact]

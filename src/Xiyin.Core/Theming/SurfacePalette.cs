@@ -1,7 +1,10 @@
 ﻿namespace Xiyin.Core.Theming;
 
-/// <summary>浮在壁纸上的底色：灵动岛、信息卡、按钮共用一层，菜单一层</summary>
-public sealed record SurfaceColors(RgbColor Floating, RgbColor Menu);
+/// <summary>
+/// 浮在壁纸上的底色：灵动岛、信息卡、按钮共用一层，菜单一层。
+/// FloatingTop、FloatingBottom：浮层从上到下由亮到暗，看起来有厚度
+/// </summary>
+public sealed record SurfaceColors(RgbColor FloatingTop, RgbColor FloatingBottom, RgbColor Menu);
 
 /// <summary>按主题色的色相给中性底色染一点色，和壁纸同一色调</summary>
 public static class SurfacePalette
@@ -18,7 +21,9 @@ public static class SurfacePalette
         var tint = (dark ? DarkTint : LightTint) * Math.Min(1, s / FullTintSaturation);
 
         return dark
-            ? new SurfaceColors(ColorMath.FromHsl(h, tint, 0.21), ColorMath.FromHsl(h, tint, 0.19))
-            : new SurfaceColors(ColorMath.FromHsl(h, tint, 0.995), ColorMath.FromHsl(h, tint, 0.985));
+            ? new SurfaceColors(Shade(0.235), Shade(0.2), Shade(0.19))
+            : new SurfaceColors(Shade(1), Shade(0.97), Shade(0.985));
+
+        RgbColor Shade(double lightness) => ColorMath.FromHsl(h, tint, lightness);
     }
 }

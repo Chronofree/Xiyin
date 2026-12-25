@@ -79,12 +79,12 @@ public sealed class GameSessionTrackerTests
         Update(T0, 100);
         Update(T0.AddMinutes(10), 100);
 
-        var change = Assert.Single(Update(T0.AddMinutes(10).AddSeconds(2)));
+        var change = Assert.Single(Update(T0.AddMinutes(10).AddSeconds(10)));
 
         Assert.Equal(GameEventKind.Stopped, change.Kind);
         Assert.Equal(T0.AddMinutes(10), change.Session!.LastSeenAt);
         Assert.Equal(TimeSpan.FromMinutes(10), change.Session.Duration);
-        Assert.Equal(T0.AddMinutes(10).AddSeconds(2), change.Time);
+        Assert.Equal(T0.AddMinutes(10).AddSeconds(10), change.Time);
         Assert.Equal(GameRunState.NotRunning, _tracker.State);
     }
 
@@ -126,11 +126,53 @@ public sealed class GameSessionTrackerTests
     }
 
     [Fact]
-    public void 进程ID变化_先结束旧的再开始新的()
+    public void 进程刚消失_先等一会儿_仍算运行中()
     {
         Update(T0, 100);
 
-        var changes = Update(T0.AddSeconds(2), 200);
+        Assert.Empty(Update(T0.AddSeconds(2)));
+        Assert.Empty(Update(T0.AddSeconds(8)));
+        Assert.Equal(GameRunState.Running, _tracker.State);
+        Assert.Equal(T0, _tracker.Current!.LastSeenAt);
+    }
+
+    [Fact]
+    public void 等待时出现新进程_接着算同一局()
+    {
+        _startTimes[100] = T0;
+        _startTimes[200] = T0.AddSeconds(5);
+        Update(T0.AddSeconds(-2));
+        _tracker.BeginLaunch(T0);
+        Update(T0, 100);
+        Update(T0.AddSeconds(2));
+
+        var change = Assert.Single(Update(T0.AddSeconds(6), 200));
+
+        Assert.Equal(GameEventKind.Restarted, change.Kind);
+        Assert.Equal(T0, change.Session!.LastSeenAt);
+        Assert.Equal(new GameSession(100, T0, T0.AddSeconds(6), false, true), _tracker.Current);
+    }
+
+    [Fact]
+    public void 重启后的进程退出_只结束一次_时长从最初算起()
+    {
+        Update(T0, 100);
+        Update(T0.AddSeconds(4), 200);
+        Assert.Empty(Update(T0.AddMinutes(5), 200));
+
+        var change = Assert.Single(Update(T0.AddMinutes(5).AddSeconds(10)));
+
+        Assert.Equal(GameEventKind.Stopped, change.Kind);
+        Assert.Equal(100, change.Session!.ProcessId);
+        Assert.Equal(TimeSpan.FromMinutes(5), change.Session.Duration);
+    }
+
+    [Fact]
+    public void 隔太久才出现新进程_先结束旧的再开始新的()
+    {
+        Update(T0, 100);
+
+        var changes = Update(T0.AddSeconds(10), 200);
 
         Assert.Equal(2, changes.Count);
         Assert.Equal((GameEventKind.Stopped, 100), (changes[0].Kind, changes[0].Session!.ProcessId));

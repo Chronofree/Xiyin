@@ -10,6 +10,7 @@ public sealed partial class PlayTimeViewModel(IPlayTimeService playTime) : Obser
     private DispatcherQueue? _dispatcher;
     private PlayTimeSnapshot? _snapshot;
     private DateOnly? _anchor;
+    private DateOnly? _selectedDay;
 
     // ===== 数字卡 =====
 
@@ -57,6 +58,10 @@ public sealed partial class PlayTimeViewModel(IPlayTimeService playTime) : Obser
     [ObservableProperty]
     public partial ChartData? Chart { get; set; }
 
+    // 只有月视图有：柱状图上标出时间轴是哪一周
+    [ObservableProperty]
+    public partial ChartSelection? Selection { get; set; }
+
     [ObservableProperty]
     public partial HeatmapData? Heatmap { get; set; }
 
@@ -99,6 +104,7 @@ public sealed partial class PlayTimeViewModel(IPlayTimeService playTime) : Obser
         }
 
         Period = period;
+        _selectedDay = null;
         Rebuild();
     }
 
@@ -112,7 +118,21 @@ public sealed partial class PlayTimeViewModel(IPlayTimeService playTime) : Obser
     private void GoToCurrent()
     {
         _anchor = _snapshot?.Today;
+        _selectedDay = null;
         Rebuild();
+    }
+
+    // 月视图点了某一天：时间轴跳到那一周，柱状图不变
+    public void SelectDay(DateOnly day)
+    {
+        if (_snapshot is not { } snapshot || Selection?.CanOpen(day) != true)
+        {
+            return;
+        }
+
+        _anchor = day;
+        _selectedDay = day;
+        RebuildWeek(snapshot, day);
     }
 
     // 重新读取记录
@@ -141,6 +161,7 @@ public sealed partial class PlayTimeViewModel(IPlayTimeService playTime) : Obser
 
         var moved = PlayTimeChart.Move(Period, anchor, step);
         _anchor = moved > snapshot.Today ? snapshot.Today : moved;
+        _selectedDay = null;
         Rebuild();
     }
 
@@ -157,14 +178,21 @@ public sealed partial class PlayTimeViewModel(IPlayTimeService playTime) : Obser
 
         Chart = chart;
         Heatmap = PlayTimeHeatmap.Build(daily, today, PlayTimeHeatmap.MaxWeeks);
-        var monday = PlayTimeChart.WeekStart(anchor);
-        Timeline = PlayTimeTimeline.Build(snapshot, monday);
-        TimelineRangeText = PlayTimeText.Range(ChartPeriod.Week, monday, monday.AddDays(6));
         RangeText = PlayTimeText.Range(Period, chart.First, chart.Last);
         AverageText = chart.Average is { } average && average >= TimeSpan.FromMinutes(1)
             ? $"日均 {PlayTimeText.Short(average)}"
             : "";
         CanGoNext = chart.Last < today;
-        CanGoToCurrent = today < chart.First || today > chart.Last;
+        RebuildWeek(snapshot, anchor);
+    }
+
+    // 时间轴和它对应的那一周
+    private void RebuildWeek(PlayTimeSnapshot snapshot, DateOnly anchor)
+    {
+        var monday = PlayTimeChart.WeekStart(anchor);
+        Selection = IsMonth ? new ChartSelection(monday, _selectedDay, snapshot.Today) : null;
+        Timeline = PlayTimeTimeline.Build(snapshot, monday, _selectedDay);
+        TimelineRangeText = PlayTimeText.Range(ChartPeriod.Week, monday, monday.AddDays(6));
+        CanGoToCurrent = !PlayTimeChart.IsCurrent(Period, anchor, snapshot.Today);
     }
 }

@@ -13,10 +13,12 @@ public sealed partial class PlayTimePage : Page
 
     private ChartPeriod? _shownPeriod;
     private DateOnly? _shownFirst;
+    private DateOnly? _shownWeek;
 
     public PlayTimePage()
     {
         InitializeComponent();
+        DailyChart.DayClicked += ViewModel.SelectDay;
 
         Loaded += (_, _) =>
         {
@@ -47,17 +49,27 @@ public sealed partial class PlayTimePage : Page
         }
     }
 
-    // 同一周期里翻页时，图表和时间轴从翻页方向滑入；切换周 / 月由柱状图自己播放长出动画
+    private DateOnly? TimelineWeek => ViewModel.Timeline.Count > 0 ? ViewModel.Timeline[0].Day : null;
+
+    // 翻页时图表和时间轴一起滑入，只换了周时时间轴单独滑入；切换周 / 月由柱状图自己播放长出动画
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(PlayTimeViewModel.Chart) || ViewModel.Chart is not { } chart)
+        // 时间轴在柱状图之后更新，这时两边都是新的
+        if (e.PropertyName != nameof(PlayTimeViewModel.Timeline) || ViewModel.Chart is not { } chart)
         {
             return;
         }
 
-        if (_shownPeriod == ViewModel.Period && _shownFirst is { } first && chart.First != first)
+        if (_shownPeriod == ViewModel.Period && _shownFirst is { } first)
         {
-            MotionHelper.PlaySlideIn(ChartsGrid, chart.First > first ? 1 : -1);
+            if (chart.First != first)
+            {
+                MotionHelper.PlaySlideIn(ChartsGrid, chart.First > first ? 1 : -1);
+            }
+            else if (_shownWeek is { } shown && TimelineWeek is { } week && week != shown)
+            {
+                MotionHelper.PlaySlideIn(WeekTimeline, week > shown ? 1 : -1);
+            }
         }
 
         RememberChart();
@@ -67,5 +79,6 @@ public sealed partial class PlayTimePage : Page
     {
         _shownPeriod = ViewModel.Period;
         _shownFirst = ViewModel.Chart?.First;
+        _shownWeek = TimelineWeek;
     }
 }

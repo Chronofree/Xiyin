@@ -1,0 +1,14 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Controls.CommunityIcon"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsHitTestVisible="False"
+    IsTabStop="False">
+
+    <!-- 官方图标；没下载好或没有时显示替代图标 -->
+    <Grid>
+        <FontIcon x:Name="Fallback" Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+        <Image x:Name="Picture" Stretch="Uniform" ImageFailed="Picture_ImageFailed" />
+    </Grid>
+</UserControl>

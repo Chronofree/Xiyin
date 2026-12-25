@@ -82,6 +82,22 @@ public sealed class PlayTimeTimelineTests
     }
 
     [Fact]
+    public void 点选的那天标出来()
+    {
+        var snapshot = new PlayTimeSnapshot([], null, At(15, 20), Zone);
+
+        var rows = PlayTimeTimeline.Build(snapshot, Monday, selected: Monday.AddDays(2));
+
+        Assert.Equal(Monday.AddDays(2), Assert.Single(rows, r => r.IsSelected).Day);
+    }
+
+    [Fact]
+    public void 没有点选时都不标()
+    {
+        Assert.DoesNotContain(Build(At(15, 20), null), r => r.IsSelected);
+    }
+
+    [Fact]
     public void 正在进行的游玩标出来()
     {
         var live = new PlaySession(1, At(15, 19), At(15, 20), false, false, false);

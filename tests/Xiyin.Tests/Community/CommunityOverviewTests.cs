@@ -18,12 +18,45 @@ public sealed class CommunityOverviewTests
         Assert.Equal(
             new[]
             {
-                new OverviewTile("结晶波片", "135/240", "约 10 小时后回满"),
-                new OverviewTile("结晶单质", "114/480"),
-                new OverviewTile("活跃度", "0/100"),
-                new OverviewTile("电台", "70 级", "本周 0/12000"),
+                new OverviewTile("结晶波片", "135/240", "约 10 小时后回满", Icon: OverviewIcon.Stamina),
+                new OverviewTile("结晶单质", "114/480", Icon: OverviewIcon.StoredStamina),
+                new OverviewTile("活跃度", "0/100", Icon: OverviewIcon.Liveness),
+                new OverviewTile("电台", "70 级", "本周 0/12000", Icon: OverviewIcon.Radio),
             },
             main);
+    }
+
+    [Fact]
+    public void 没有图片地址时_只有主要数字有图标()
+    {
+        var sections = CommunityOverview.Build(Daily, Fetched);
+
+        Assert.All(sections.Main, tile => Assert.True(tile.HasIcon));
+        Assert.All(sections.Weekly, tile => Assert.False(tile.HasIcon));
+        Assert.All(sections.Towers, tile => Assert.False(tile.HasIcon));
+    }
+
+    [Fact]
+    public void 图片地址_各项用自己的()
+    {
+        const string energy = "https://example.com/energy.png";
+        const string weekly = "https://example.com/weekly.png";
+        const string tower = "https://example.com/tower.png";
+        var daily = Daily;
+        daily = daily with
+        {
+            Energy = daily.Energy! with { ImageUrl = energy },
+            Weekly = daily.Weekly! with { ImageUrl = weekly },
+            Tower = daily.Tower! with { ImageUrl = tower },
+        };
+
+        var sections = CommunityOverview.Build(daily, Fetched);
+
+        Assert.Equal(energy, sections.Main[0].ImageUrl);
+        Assert.Equal(weekly, sections.Weekly[0].ImageUrl);
+        Assert.True(sections.Weekly[0].HasIcon);
+        Assert.Equal(tower, sections.Towers[0].ImageUrl);
+        Assert.Null(sections.Main[1].ImageUrl);
     }
 
     [Fact]

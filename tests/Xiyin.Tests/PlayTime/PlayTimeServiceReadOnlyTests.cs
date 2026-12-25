@@ -37,7 +37,7 @@ public sealed class PlayTimeServiceReadOnlyTests : IDisposable
         _clock.Now = lastSeen;
         _watcher.RefreshNow();
         _monitor.ProcessIds.Clear();
-        _clock.Now = lastSeen.AddSeconds(2);
+        _clock.Now = lastSeen.AddSeconds(10);
         _watcher.RefreshNow();
     }
 
@@ -116,5 +116,25 @@ public sealed class PlayTimeServiceReadOnlyTests : IDisposable
         var snapshot = _service.GetSnapshot();
         Assert.False(snapshot.IsPlaying);
         Assert.Equal(TimeSpan.FromMinutes(10), Assert.Single(snapshot.Sessions).Duration);
+    }
+
+    [Fact]
+    public void 游戏重启后才打开窗口_不重复计时()
+    {
+        // 后台上次保存是在重启前
+        _store.Save(new PlaySession(100, T0, T0.AddMinutes(20), true, false, false));
+        _service.Start();
+        _clock.Now = T0.AddMinutes(21);
+        GameAppears(200, T0.AddMinutes(20).AddSeconds(30));
+
+        var playing = _service.GetSnapshot();
+        Assert.Equal(TimeSpan.FromMinutes(21), Assert.Single(playing.Sessions).Duration);
+        Assert.Equal(T0, playing.Live!.StartedAt);
+
+        GameStops(T0.AddMinutes(40));
+
+        var stopped = Assert.Single(_service.GetSnapshot().Sessions);
+        Assert.Equal(TimeSpan.FromMinutes(40), stopped.Duration);
+        Assert.True(stopped.Finished);
     }
 }

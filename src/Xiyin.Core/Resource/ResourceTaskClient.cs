@@ -25,6 +25,12 @@ public interface IResourceTaskClient
 
     // 进行中的任务停止并清除；已结束的任务（完成、出错）清除
     Task<bool> CancelAsync(CancellationToken cancellationToken = default);
+
+    // 用户取消：停止任务，已下载的文件稍后删除
+    Task<bool> CancelAndDiscardAsync(CancellationToken cancellationToken = default);
+
+    // 立即删除取消的任务下载的文件
+    Task<bool> DeleteDiscardedAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed class ResourceTaskClient : IResourceTaskClient, IDisposable
@@ -99,6 +105,12 @@ public sealed class ResourceTaskClient : IResourceTaskClient, IDisposable
 
     public Task<bool> CancelAsync(CancellationToken cancellationToken = default) =>
         RequestAsync(id => new ResourceCommand(ResourceCommandKind.Cancel, id), cancellationToken);
+
+    public Task<bool> CancelAndDiscardAsync(CancellationToken cancellationToken = default) =>
+        RequestAsync(id => new ResourceCommand(ResourceCommandKind.CancelAndDiscard, id), cancellationToken);
+
+    public Task<bool> DeleteDiscardedAsync(CancellationToken cancellationToken = default) =>
+        RequestAsync(id => new ResourceCommand(ResourceCommandKind.DeleteDiscarded, id), cancellationToken);
 
     public void Dispose()
     {

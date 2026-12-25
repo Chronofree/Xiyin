@@ -36,9 +36,14 @@ public static class SettingKeys
     public const string ResourceSpeedLimit = "resource.speed_limit";
     public const string ResourceInstall = "resource.install";
     public const string ResourcePaused = "resource.paused";
+    public const string ResourceDiscard = "resource.discard";
     public const string ResourceModeRequest = "resource.mode_request";
     public const string AppUpdateAutoCheck = "app_update.auto_check";
     public const string AppUpdateLastCheck = "app_update.last_check";
     public const string AppUpdateIgnored = "app_update.ignored";
     public const string AppUpdateNotes = "app_update.notes";
+    public const string CacheAutoClean = "cache.auto_clean";
+    public const string CacheAutoCleanSince = "cache.auto_clean_since";
+    public const string CacheAutoCleanLast = "cache.auto_clean_last";
+    public const string CacheWallpaperUsed = "cache.wallpaper_used";
 }

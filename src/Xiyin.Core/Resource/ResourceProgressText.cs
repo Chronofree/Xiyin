@@ -34,10 +34,10 @@ public static class ResourceProgressText
 
     public static string Failed(ResourceOperation operation) => operation switch
     {
-        ResourceOperation.Repair => "修复出错",
-        ResourceOperation.Predownload => "预下载出错",
-        ResourceOperation.Install => "安装出错",
-        _ => "更新出错",
+        ResourceOperation.Repair => "修复失败",
+        ResourceOperation.Predownload => "预下载失败",
+        ResourceOperation.Install => "安装失败",
+        _ => "更新失败",
     };
 
     // 没有总量（准备阶段）时不显示百分比

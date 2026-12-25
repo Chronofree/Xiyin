@@ -1,6 +1,4 @@
-﻿using System.Diagnostics;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 using Xiyin.Core.Game;
@@ -9,9 +7,13 @@ using Xiyin.Services;
 
 namespace Xiyin.Features.Resource;
 
+// 资源管理页显示的状态；按钮和菜单的操作在 ResourceViewModel.Actions.cs
 public sealed partial class ResourceViewModel(
     IResourceCheckService checks,
+    ResourceCheckRetry checkRetry,
     ResourceTaskMonitor monitor,
+    StagedDownloads staged,
+    PendingDiscardStore discards,
     IGameInstallStore installs,
     IGameLocator locator,
     IGameWatcher watcher,
@@ -30,6 +32,9 @@ public sealed partial class ResourceViewModel(
     // 卸载、选择游戏目录的结果，和任务结果一样显示在提示条里
     private Notice? _localResult;
 
+    // 取消任务后等着删除的文件
+    private PendingDiscard? _discard;
+
     // 页面设置：预下载、更新前弹出全量 / 精简选择框，取消时返回 null
     public Func<ResourceOperation, ResourceCheckResult, long?, Task<ResourceMode?>>? ChooseMode { get; set; }
 
@@ -40,6 +45,23 @@ public sealed partial class ResourceViewModel(
 
     [ObservableProperty]
     public partial string StatusSummary { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(IsStatusBusy))]
+    public partial ResourceStatusIcon StatusIcon { get; set; }
+
+    public bool IsStatusBusy => StatusIcon == ResourceStatusIcon.Checking;
+
+    public string StatusGlyph => StatusIcon switch
+    {
+        ResourceStatusIcon.UpToDate => "\uE930",
+        ResourceStatusIcon.Update => "\uE777",
+        ResourceStatusIcon.Predownload => "\uE896",
+        ResourceStatusIcon.Checking => "\uE72C",
+        ResourceStatusIcon.Warning => "\uE7BA",
+        ResourceStatusIcon.Error => "\uE783",
+        _ => "\uE946",
+    };
 
     [ObservableProperty]
     public partial string LocationText { get; set; } = "";
@@ -74,6 +96,18 @@ public sealed partial class ResourceViewModel(
 
     [ObservableProperty]
     public partial string BannerText { get; set; } = "";
+
+    // ===== 取消任务后的提示条 =====
+
+    [ObservableProperty]
+    public partial bool HasDiscard { get; set; }
+
+    [ObservableProperty]
+    public partial string DiscardText { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ContinueDiscardedCommand))]
+    public partial bool CanContinueDiscarded { get; set; }
 
     // ===== 任务卡 =====
 
@@ -115,6 +149,7 @@ public sealed partial class ResourceViewModel(
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         monitor.Changed += OnTaskChanged;
         watcher.Changed += OnGameChanged;
+        checkRetry.Changed += OnCheckCompleted;
 
         RefreshEnvironment();
         Refresh();
@@ -128,10 +163,14 @@ public sealed partial class ResourceViewModel(
     {
         monitor.Changed -= OnTaskChanged;
         watcher.Changed -= OnGameChanged;
+        checkRetry.Changed -= OnCheckCompleted;
         _dispatcher = null;
     }
 
     private void OnTaskChanged(object? sender, EventArgs e) => Refresh();
+
+    // 检查结束（包括自动重试）、不再重试时
+    private void OnCheckCompleted() => _dispatcher?.TryEnqueue(Refresh);
 
     private void OnGameChanged(object? sender, GameEvent e) => _dispatcher?.TryEnqueue(() =>
     {
@@ -167,13 +206,15 @@ public sealed partial class ResourceViewModel(
 
         StatusTitle = view.Title;
         StatusSummary = view.Summary;
-        CheckedText = check is null ? "" : ResourceText.CheckedAt(check.CheckedAt, time.GetLocalNow());
+        StatusIcon = view.Icon;
+        CheckedText = ResourceText.CheckNote(check, checks.LastFailed, checkRetry.IsPending, time.GetLocalNow());
         BundleText = string.Join("、", bundles.Select(b => b.DisplayName));
         _action = view.Action;
         PrimaryText = view.ActionText;
 
         RefreshTask(task);
         RefreshBanner(check, staging, task);
+        RefreshDiscard(task);
         CanRunPrimary = !_checking && monitor.IsConnected && IsAllowed(view.Action, check, staging);
         CanRepair = monitor.IsConnected && task is null && !_gameRunning && !_launcherRunning && info is not null;
         ShowGameChoices = info is null && task is null;
@@ -195,6 +236,22 @@ public sealed partial class ResourceViewModel(
         PauseResumeText = task.Status == ResourceTaskStatus.Running ? "暂停" : "继续";
     }
 
+    private void RefreshDiscard(ResourceProgress? task)
+    {
+        _discard = task is null && monitor.IsConnected && discards.Get() is { } pending && Directory.Exists(pending.Folder)
+            ? pending
+            : null;
+        if (_discard is not null)
+        {
+            // 消失时保留文字，淡出过程中不变空
+            DiscardText = ResourceText.DiscardNote(_discard);
+        }
+
+        HasDiscard = _discard is not null;
+        CanContinueDiscarded = _discard is not null
+            && (_discard.Operation == ResourceOperation.Predownload || (!_gameRunning && !_launcherRunning));
+    }
+
     // 开始前的限制：游戏或官方启动器在运行时不改游戏文件；空间不够不开始
     private bool IsAllowed(ResourcePrimaryAction action, ResourceCheckResult? check, ResourceStaging staging) => action switch
     {
@@ -212,7 +269,7 @@ public sealed partial class ResourceViewModel(
     {
         if (!monitor.IsConnected)
         {
-            ShowBanner(InfoBarSeverity.Warning, "后台进程没有运行", "资源任务由后台进程执行，正在重新连接。");
+            ShowBanner(InfoBarSeverity.Warning, "后台进程未运行", "资源任务由后台进程执行，正在重新连接。");
         }
         else if (_gameRunning && task?.Operation != ResourceOperation.Predownload)
         {
@@ -220,7 +277,7 @@ public sealed partial class ResourceViewModel(
         }
         else if (_launcherRunning)
         {
-            ShowBanner(InfoBarSeverity.Warning, "官方启动器正在运行", "请先关闭官方启动器，两边同时修改游戏目录会互相破坏。");
+            ShowBanner(InfoBarSeverity.Warning, "官方启动器正在运行", "请先关闭官方启动器。两者同时修改游戏目录会损坏游戏文件。");
         }
         else if (check is { State: ResourceCheckState.UpdateAvailable or ResourceCheckState.PredownloadAvailable }
                  && task is null
@@ -256,161 +313,10 @@ public sealed partial class ResourceViewModel(
     }
 
     // 用户关掉提示条：上次的结果不再显示
-    public void BannerClosed()
+    public void CloseBanner()
     {
+        IsBannerOpen = false;
         monitor.ClearLastResult();
         _localResult = null;
-    }
-
-    // ===== 操作 =====
-
-    [RelayCommand(CanExecute = nameof(CanRunPrimary))]
-    private async Task PrimaryAsync()
-    {
-        var check = checks.Last;
-        switch (_action)
-        {
-            case ResourcePrimaryAction.Check:
-                await CheckAsync();
-                break;
-
-            case ResourcePrimaryAction.Update:
-                await StartWithModeAsync(ResourceOperation.Update, check);
-                break;
-
-            case ResourcePrimaryAction.Predownload:
-                await StartWithModeAsync(ResourceOperation.Predownload, check);
-                break;
-
-            case ResourcePrimaryAction.Pause:
-                await monitor.PauseAsync();
-                break;
-
-            case ResourcePrimaryAction.Resume:
-                RefreshEnvironment();
-                await monitor.ResumeAsync();
-                break;
-        }
-    }
-
-    [RelayCommand]
-    private async Task PauseOrResumeAsync()
-    {
-        if (monitor.Current?.Status == ResourceTaskStatus.Running)
-        {
-            await monitor.PauseAsync();
-        }
-        else
-        {
-            RefreshEnvironment();
-            await monitor.ResumeAsync();
-        }
-    }
-
-    // 页面确认后调用
-    public Task CancelTaskAsync() => monitor.CancelAsync();
-
-    [RelayCommand(CanExecute = nameof(CanRepair))]
-    private Task RepairAsync() => StartAsync(ResourceOperation.Repair, null);
-
-    // 对话框用
-    public GameInstallInfo? CurrentInstall => installs.Get();
-
-    public string? GameDirectoryPath => locator.Locate();
-
-    public async Task AfterUninstallAsync(UninstallResult result)
-    {
-        _localResult = UninstallText.Finished(result);
-        RefreshEnvironment();
-        await CheckAsync();
-    }
-
-    [RelayCommand]
-    private async Task ChooseInstalledGameAsync()
-    {
-        if (await folderPicker.PickFolderAsync() is not { } selected)
-        {
-            return;
-        }
-
-        var directory = locator.SetFromUserSelection(selected);
-        _localResult = directory is null ? LaunchMessages.DirectoryInvalid() : LaunchMessages.DirectoryFound(directory);
-        if (directory is not null)
-        {
-            await Task.Run(installs.Reimport);
-        }
-
-        RefreshEnvironment();
-        await CheckAsync();
-    }
-
-    [RelayCommand]
-    private void OpenGameDirectory()
-    {
-        if (locator.Locate() is { } directory)
-        {
-            Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true })?.Dispose();
-        }
-    }
-
-    [RelayCommand]
-    private async Task ReimportGameInfoAsync()
-    {
-        await Task.Run(installs.Reimport);
-        await CheckAsync();
-    }
-
-    private async Task StartAsync(ResourceOperation operation, string? target)
-    {
-        RefreshEnvironment();
-        if (!await monitor.StartAsync(operation, target))
-        {
-            ShowBanner(InfoBarSeverity.Warning, "没能开始任务", "已有任务在进行，或后台进程没有响应。");
-        }
-    }
-
-    // 需要时先选模式；在选择框里取消就不开始
-    private async Task StartWithModeAsync(ResourceOperation operation, ResourceCheckResult? check)
-    {
-        if (!ResourceSpace.AsksMode(operation, _staging) || check is not { TargetVersion: { } target } || ChooseMode is not { } choose)
-        {
-            await StartAsync(operation, check?.TargetVersion);
-            return;
-        }
-
-        RefreshEnvironment();
-        if (await choose(operation, check, _freeBytes) is not { } mode)
-        {
-            return;
-        }
-
-        if (!await monitor.StartAsync(operation, target, mode))
-        {
-            ShowBanner(InfoBarSeverity.Warning, "没能开始任务", "已有任务在进行，或后台进程没有响应。");
-        }
-    }
-
-    private async Task CheckAsync()
-    {
-        _checking = true;
-        Refresh();
-        try
-        {
-            await Task.Run(() => checks.CheckAsync());
-        }
-        catch (Exception)
-        {
-            // 失败结果由检查服务记录
-        }
-        finally
-        {
-            _checking = false;
-        }
-
-        if (_dispatcher is not null)
-        {
-            RefreshEnvironment();
-            Refresh();
-        }
     }
 }

@@ -1,0 +1,158 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Features.AccountInfo.BriefingView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Xiyin.Controls"
+    xmlns:gacha="using:Xiyin.Features.Gacha"
+    xmlns:local="using:Xiyin.Features.AccountInfo"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <local:AccountInfoTemplates />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- 简报：一个来源的分布条 -->
+            <DataTemplate x:Key="BriefingSourceTemplate" x:DataType="local:BriefingSourceItem">
+                <Grid Height="24" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Name}"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                    <controls:DataBar Grid.Column="1"
+                                      Height="4"
+                                      VerticalAlignment="Center"
+                                      Value="{x:Bind Fill}"
+                                      From="{x:Bind FillFrom}" />
+                    <TextBlock Grid.Column="2"
+                               Text="{x:Bind CountText}"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                </Grid>
+            </DataTemplate>
+
+            <Style x:Key="BriefingTotalStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
+            </Style>
+
+            <!-- 简报：一种资源，只显示图标和数字，名称在悬停提示里 -->
+            <DataTemplate x:Key="BriefingResourceTemplate" x:DataType="local:BriefingResourceItem">
+                <Border Style="{StaticResource AccountBoxStyle}" Padding="14,12">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnSpacing="12"
+                              Background="Transparent"
+                              ToolTipService.ToolTip="{x:Bind Name}"
+                              AutomationProperties.Name="{x:Bind Name}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="40" Height="40">
+                                <Border CornerRadius="8"
+                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                        Visibility="{x:Bind ShowPlaceholder, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind ShortName}"
+                                               FontSize="10"
+                                               TextWrapping="Wrap"
+                                               TextAlignment="Center"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                                </Border>
+                                <Image Source="{x:Bind Icon, Mode=OneWay}" Stretch="Uniform" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <controls:RollingText Text="{x:Bind TotalText, Mode=OneWay}" TextStyle="{StaticResource BriefingTotalStyle}" />
+                                <TextBlock Text="{x:Bind IncreaseText, Mode=OneWay}"
+                                           Style="{StaticResource XiyinCaptionTextStyle}"
+                                           Visibility="{x:Bind HasIncrease, Mode=OneWay}" />
+                            </StackPanel>
+                        </Grid>
+                        <ItemsControl ItemsSource="{x:Bind Sources, Mode=OneWay}"
+                                      ItemTemplate="{StaticResource BriefingSourceTemplate}"
+                                      IsTabStop="False"
+                                      ItemsPanel="{StaticResource PlainListPanel}" />
+                        <TextBlock Text="本期未获得"
+                                   Style="{StaticResource XiyinCaptionTextStyle}"
+                                   Visibility="{x:Bind ShowNoSource, Mode=OneWay}" />
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!-- 简报：周 / 月 / 版本、期数、四种资源 -->
+    <Border Style="{StaticResource XiyinSurfaceCardStyle}">
+        <StackPanel Spacing="16">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <SelectorBar x:Name="BriefingKindBar" SelectionChanged="BriefingKindBar_SelectionChanged">
+                    <SelectorBarItem x:Name="WeekItem" Text="周" IsSelected="True" />
+                    <SelectorBarItem x:Name="MonthItem" Text="月" />
+                    <SelectorBarItem x:Name="VersionItem" Text="版本" />
+                </SelectorBar>
+                <ComboBox x:Name="BriefingPeriodBox"
+                          Grid.Column="1"
+                          MinWidth="200"
+                          VerticalAlignment="Center"
+                          ItemsSource="{x:Bind ViewModel.PeriodLabels, Mode=OneWay}"
+                          SelectedIndex="{x:Bind ViewModel.SelectedPeriodIndex, Mode=OneWay}"
+                          Visibility="{x:Bind ViewModel.HasPeriods, Mode=OneWay}"
+                          AutomationProperties.Name="期数"
+                          SelectionChanged="BriefingPeriodBox_SelectionChanged" />
+            </Grid>
+
+            <TextBlock Text="{x:Bind ViewModel.Caption, Mode=OneWay}"
+                       Margin="0,-8,0,0"
+                       Style="{StaticResource XiyinCaptionTextStyle}"
+                       Visibility="{x:Bind ViewModel.HasPeriods, Mode=OneWay}" />
+
+            <controls:StatusCard Kind="Loading"
+                                 Compact="True"
+                                 Visibility="{x:Bind ViewModel.ShowLoading, Mode=OneWay}" />
+            <controls:StatusCard Kind="Error"
+                                 Compact="True"
+                                 Title="读取失败"
+                                 Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
+                                 Visibility="{x:Bind ViewModel.ShowError, Mode=OneWay}">
+                <controls:StatusCard.Actions>
+                    <Button Content="重试"
+                            Style="{StaticResource XiyinSmallCardPillButtonStyle}"
+                            Command="{x:Bind ViewModel.RefreshCommand}" />
+                </controls:StatusCard.Actions>
+            </controls:StatusCard>
+            <controls:StatusCard Kind="Neutral"
+                                 Compact="True"
+                                 Title="暂无简报记录"
+                                 Text="点击右上角的“刷新”读取。此后每天签到时会自动读取，往期记录保存在本机。"
+                                 Visibility="{x:Bind ViewModel.ShowNoPeriods, Mode=OneWay}" />
+            <controls:StatusCard Kind="Neutral"
+                                 Compact="True"
+                                 Title="本期无记录"
+                                 Visibility="{x:Bind ViewModel.ShowNoRecord, Mode=OneWay}" />
+
+            <ItemsRepeater x:Name="BriefingContent"
+                           ItemsSource="{x:Bind ViewModel.Resources, Mode=OneWay}"
+                           ItemTemplate="{StaticResource BriefingResourceTemplate}"
+                           Visibility="{x:Bind ViewModel.ShowContent, Mode=OneWay}">
+                <ItemsRepeater.Layout>
+                    <gacha:BalancedRowLayout MinItemWidth="260" ColumnSpacing="12" RowSpacing="12" />
+                </ItemsRepeater.Layout>
+            </ItemsRepeater>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -5,6 +5,13 @@ public sealed record WallpaperDisplay(string? ImagePath, string? VideoPath, stri
 
 public static class WallpaperSelector
 {
+    // 没选自选文件，或自选文件不能用时，显示官方壁纸
+    public static bool UsesOfficial(WallpaperOptions options, Func<string, bool> fileExists) =>
+        options.Source != WallpaperSource.Custom
+        || options.CustomPath is not { } custom
+        || !fileExists(custom)
+        || !(WallpaperFormats.IsImage(custom) || WallpaperFormats.IsVideo(custom));
+
     /// <param name="options">壁纸设置</param>
     /// <param name="officialImage">官方第一帧在缓存里的路径</param>
     /// <param name="officialVideo">官方视频在缓存里的路径</param>

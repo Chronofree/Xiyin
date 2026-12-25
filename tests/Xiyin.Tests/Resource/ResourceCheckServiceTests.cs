@@ -249,6 +249,57 @@ public sealed class ResourceCheckServiceTests
     }
 
     [Fact]
+    public async Task 检查失败_沿用上次成功的结果()
+    {
+        await CreateUhd("3.7.1").CheckAsync();
+        _handler = new FakeHttpHandler([]) { FailFirst = 10 };
+        var service = CreateUhd("3.7.1");
+        _time.Now = Now.AddMinutes(1);
+
+        var result = await service.CheckAsync();
+
+        Assert.Equal(ResourceCheckState.Failed, result.State);
+        Assert.True(service.LastFailed);
+        Assert.Equal(ResourceCheckState.UpdateAvailable, service.Last!.State);
+        Assert.Equal(Now, service.Last.CheckedAt);
+        Assert.True(service.NeedsCheck(ResourceCheckService.PageInterval));
+        Assert.Equal(ResourceCheckState.UpdateAvailable, CreateUhd("3.7.1").Last!.State);
+    }
+
+    [Fact]
+    public async Task 检查失败_本地版本变了_不沿用上次的结果()
+    {
+        await CreateUhd("3.7.1").CheckAsync();
+        _settings.Set(SettingKeys.GameInstallInfo, "");
+        _handler = new FakeHttpHandler([]) { FailFirst = 10 };
+        var service = CreateUhd("3.8.0");
+
+        await service.CheckAsync();
+
+        Assert.Equal(ResourceCheckState.Failed, service.Last!.State);
+        Assert.Equal("3.8.0", service.Last.LocalVersion);
+    }
+
+    [Fact]
+    public async Task 失败后再次成功_清除失败标记_每次都通知()
+    {
+        _handler = new FakeHttpHandler(new()
+        {
+            [ResourceEndpoints.IndexUrl] = (HttpStatusCode.OK, ResourceSamples.Index),
+        })
+        { FailFirst = 3 };
+        var service = CreateUhd("3.8.0");
+        var failed = new List<bool>();
+        service.Completed += () => failed.Add(service.LastFailed);
+
+        await service.CheckAsync();
+        await service.CheckAsync();
+
+        Assert.Equal([true, false], failed);
+        Assert.Equal(ResourceCheckState.UpToDate, service.Last!.State);
+    }
+
+    [Fact]
     public async Task 同时检查两次_只请求一次()
     {
         var service = CreateUhd("3.8.0");

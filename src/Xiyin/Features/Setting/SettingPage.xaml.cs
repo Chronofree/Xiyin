@@ -35,6 +35,13 @@ public sealed partial class SettingPage : Page
 
     private const int MaxStaggered = 8;
 
+    // 不让系统直接收起，改为带动画收起
+    private void DirectoryRejected_Closing(InfoBar sender, InfoBarClosingEventArgs args)
+    {
+        args.Cancel = true;
+        ViewModel.IsDirectoryRejected = false;
+    }
+
     // “跟随壁纸 / 自动”只有一段：选中时序号 0，否则 -1
     public static int IndexWhen(bool selected) => selected ? 0 : -1;
 

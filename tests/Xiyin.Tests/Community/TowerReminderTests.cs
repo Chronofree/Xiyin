@@ -101,7 +101,7 @@ public sealed class TowerReminderTests : IDisposable
             Now);
 
         Assert.Equal(NoticeKind.Warning, notice.Kind);
-        Assert.Equal("深塔快结束了", notice.Title);
+        Assert.Equal("深塔即将结束", notice.Title);
         Assert.Equal("甲：逆境深塔 30/36（剩余 1 天）、冥歌海墟 2/3（剩余 16 小时）。点击查看。", notice.Text);
     }
 

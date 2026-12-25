@@ -62,7 +62,7 @@ public sealed partial class LoginViewModel(ICommunityLogin login) : ObservableOb
     {
         if (!CommunityApi.IsValidMobile(mobile.Trim()))
         {
-            Error("手机号格式不对，请填写 11 位手机号。");
+            Error("手机号格式不正确，请填写 11 位手机号。");
             return false;
         }
 
@@ -135,7 +135,7 @@ public sealed partial class LoginViewModel(ICommunityLogin login) : ObservableOb
         }
         catch (Exception e)
         {
-            Error("出错了：" + e.Message);
+            Error("发生错误：" + e.Message);
             return null;
         }
         finally

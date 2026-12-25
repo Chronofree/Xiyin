@@ -30,18 +30,18 @@ public static class LaunchMessages
         GameLaunchResult.GameNotFound => NotFound,
         GameLaunchResult.BundleNotFound => new(NoticeKind.Error,
             "无法确定资源包体",
-            "没有包体信息。请先用官方启动器完成一次下载或修复，再在主页“⋯”菜单中选择“重新读取游戏信息”；或在设置中手动添加 -krqlv 参数。"),
+            "缺少包体信息。请先使用官方启动器完成一次下载或修复，再在主页“⋯”菜单中选择“重新读取游戏信息”；也可在设置中手动添加 -krqlv 参数。"),
         GameLaunchResult.CustomProgramNotFound => new(NoticeKind.Error,
-            "找不到自定义启动程序",
+            "未找到自定义启动程序",
             string.IsNullOrWhiteSpace(outcome.ProgramPath)
-                ? "还没有选择程序，请在设置的高级启动中选择。"
-                : $"{outcome.ProgramPath} 不存在，请在设置的高级启动中重新选择。"),
+                ? "尚未选择程序，请在设置的“高级启动”中选择。"
+                : $"{outcome.ProgramPath} 不存在，请在设置的“高级启动”中重新选择。"),
         GameLaunchResult.Cancelled => new(NoticeKind.Warning,
             "已取消启动",
             "启动游戏需要管理员权限，请在弹出的窗口中点击“是”。"),
         _ => new(NoticeKind.Error,
             "启动失败",
-            "无法启动游戏，请用官方启动器检查游戏文件是否完整。"),
+            "无法启动游戏，请使用官方启动器检查游戏文件是否完整。"),
     };
 
     public static Notice DirectoryFound(string directory) =>
@@ -49,7 +49,7 @@ public static class LaunchMessages
 
     public static Notice DirectoryInvalid() =>
         new(NoticeKind.Error, "不是鸣潮的安装目录",
-            $"所选文件夹里没有找到 {GameDirectory.StartExeName}。请选择鸣潮的安装目录，例如 E:\\Wuthering Waves。");
+            $"所选文件夹中未找到 {GameDirectory.StartExeName}。请选择鸣潮的安装目录，例如 E:\\Wuthering Waves。");
 
     public static Notice Reimported(GameInstallInfo? info, string? preferredBundle)
     {
@@ -60,8 +60,8 @@ public static class LaunchMessages
 
         if (info.Bundles.Count == 0)
         {
-            return new(NoticeKind.Warning, "没有读到包体信息",
-                "已保留原来的记录。请先用官方启动器完成一次下载或修复。");
+            return new(NoticeKind.Warning, "未读取到包体信息",
+                "已保留原来的记录。请先使用官方启动器完成一次下载或修复。");
         }
 
         var bundle = ResourceBundles.ChooseDefault(info.Bundles, preferredBundle);
@@ -70,6 +70,6 @@ public static class LaunchMessages
     }
 
     public static Notice LaunchTimedOut() =>
-        new(NoticeKind.Warning, "没有检测到游戏",
-            $"启动后 {(int)GameSessionTracker.LaunchTimeout.TotalSeconds} 秒内没有检测到游戏进程。游戏可能仍在加载或更新，也可能没有启动成功，可以稍后再试，或用官方启动器检查游戏文件。");
+        new(NoticeKind.Warning, "未检测到游戏",
+            $"启动后 {(int)GameSessionTracker.LaunchTimeout.TotalSeconds} 秒内未检测到游戏进程。游戏可能仍在加载或更新，也可能启动失败。请稍后重试，或使用官方启动器检查游戏文件。");
 }

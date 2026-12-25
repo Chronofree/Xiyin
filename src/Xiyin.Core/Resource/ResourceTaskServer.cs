@@ -7,6 +7,7 @@ namespace Xiyin.Core.Resource;
 public sealed class ResourceTaskServer(
     string pipeName,
     IResourceTaskRunner runner,
+    DownloadDiscarder discarder,
     Func<ResourceOperation, string?, ResourceJob> createJob,
     Action onSettingsChanged,
     TimeProvider time) : IDisposable
@@ -78,6 +79,7 @@ public sealed class ResourceTaskServer(
         void OnChanged() => wake.Writer.TryWrite(true);
 
         runner.Changed += OnChanged;
+        discarder.Changed += OnChanged;
         try
         {
             await using (stream)
@@ -102,6 +104,7 @@ public sealed class ResourceTaskServer(
         finally
         {
             runner.Changed -= OnChanged;
+            discarder.Changed -= OnChanged;
         }
     }
 
@@ -171,7 +174,7 @@ public sealed class ResourceTaskServer(
                     return false;
                 }
 
-                return runner.Start(job);
+                return discarder.StartTask(job);
 
             case ResourceCommandKind.Pause:
                 runner.Pause();
@@ -182,6 +185,15 @@ public sealed class ResourceTaskServer(
 
             case ResourceCommandKind.Cancel:
                 runner.Cancel();
+                return true;
+
+            case ResourceCommandKind.CancelAndDiscard:
+                // 不等任务停下，先回复
+                _ = discarder.CancelAsync();
+                return true;
+
+            case ResourceCommandKind.DeleteDiscarded:
+                discarder.DeleteNow();
                 return true;
 
             case ResourceCommandKind.Settings:

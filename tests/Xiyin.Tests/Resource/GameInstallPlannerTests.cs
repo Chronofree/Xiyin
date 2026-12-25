@@ -54,6 +54,16 @@ public sealed class GameInstallPlannerTests : IDisposable
     }
 
     [Fact]
+    public void 独占大小_别的已安装包体也用的资源包不算()
+    {
+        ResourceBundle[] installed = [new("UHD", "uhd", "3.8.0"), new("HD", "hd", "3.8.0")];
+
+        Assert.Equal(60, GameInstallPlanner.ExclusiveSize(Release, "UHD", installed));
+        Assert.Equal(30, GameInstallPlanner.ExclusiveSize(Release, "HD", installed));
+        Assert.Equal(100, GameInstallPlanner.ExclusiveSize(Release, "UHD", installed[..1]));
+    }
+
+    [Fact]
     public void 同时选两个包体_共用资源包只算一次()
     {
         Assert.Equal(130, GameInstallPlanner.DownloadSize(Release, ["UHD", "HD"], []));

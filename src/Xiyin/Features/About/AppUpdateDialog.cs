@@ -90,7 +90,7 @@ public sealed partial class AppUpdateDialog : ContentDialog
         MaxHeight = 280,
         Content = new TextBlock
         {
-            Text = string.IsNullOrWhiteSpace(notes) ? "这个版本没有写更新说明。" : notes.Trim(),
+            Text = string.IsNullOrWhiteSpace(notes) ? "此版本未提供更新说明。" : notes.Trim(),
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
             LineHeight = 22,
@@ -176,8 +176,8 @@ public sealed partial class AppUpdateDialog : ContentDialog
     private static string ErrorText(Exception e) => (e as AppUpdateException)?.Error switch
     {
         AppUpdateError.Network => "下载中断，请检查网络后重试。",
-        AppUpdateError.Corrupt => "下载的文件核对不通过，请重试。",
-        AppUpdateError.InvalidPackage => "更新包内容不对，请到下载页面手动下载。",
-        _ => "没能准备好更新，请重试或到下载页面手动下载。",
+        AppUpdateError.Corrupt => "下载的文件校验未通过，请重试。",
+        AppUpdateError.InvalidPackage => "更新包内容无效，请到下载页面手动下载。",
+        _ => "未能完成更新准备，请重试或到下载页面手动下载。",
     };
 }

@@ -48,9 +48,9 @@ public sealed class ResourceProgressTextTests
     }
 
     [Theory]
-    [InlineData(ResourceOperation.Update, "汐音 · 更新出错")]
-    [InlineData(ResourceOperation.Predownload, "汐音 · 预下载出错")]
-    [InlineData(ResourceOperation.Repair, "汐音 · 修复出错")]
+    [InlineData(ResourceOperation.Update, "汐音 · 更新失败")]
+    [InlineData(ResourceOperation.Predownload, "汐音 · 预下载失败")]
+    [InlineData(ResourceOperation.Repair, "汐音 · 修复失败")]
     public void 出错(ResourceOperation operation, string expected)
     {
         Assert.Equal(expected, ResourceProgressText.TrayTip(Progress(operation, ResourceTaskStatus.Failed, ResourceStage.Downloading)));

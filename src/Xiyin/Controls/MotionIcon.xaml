@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Controls.MotionIcon"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsHitTestVisible="False"
+    IsTabStop="False">
+
+    <!-- 颜色和字号跟着控件本身，没指定颜色时跟着所在的按钮或文字 -->
+    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+        <FontIcon x:Name="Icon" FontSize="{x:Bind FontSize, Mode=OneWay}" />
+    </Grid>
+</UserControl>

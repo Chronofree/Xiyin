@@ -48,29 +48,6 @@ public static class PlayTimeText
     public static string Short(PlayTimeSummary summary, TimeSpan duration) =>
         summary.HasRecords ? Short(duration) : NoRecord;
 
-    public static string LastPlayed(PlayTimeSummary summary, DateTimeOffset now, TimeZoneInfo zone)
-    {
-        if (summary.IsPlaying)
-        {
-            return "正在游玩";
-        }
-
-        if (summary.LastPlayedAt is not { } lastPlayed)
-        {
-            return NoRecord;
-        }
-
-        var last = TimeZoneInfo.ConvertTime(lastPlayed, zone);
-        var current = TimeZoneInfo.ConvertTime(now, zone);
-        return (current.Date - last.Date).Days switch
-        {
-            0 => $"今天 {last:HH:mm}",
-            1 => $"昨天 {last:HH:mm}",
-            _ when last.Year == current.Year => $"{last.Month}月{last.Day}日",
-            _ => $"{last.Year}年{last.Month}月{last.Day}日",
-        };
-    }
-
     public static string Weekday(DateOnly day) => WeekdayNames[(int)day.DayOfWeek];
 
     public static string DayLabel(DateOnly day) => $"{day.Month}月{day.Day}日 {Weekday(day)}";

@@ -3,9 +3,31 @@
     x:Class="Xiyin.Features.Resource.ResourcePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Xiyin.Controls"
     NavigationCacheMode="Required">
 
     <ScrollViewer>
+        <VisualStateManager.VisualStateGroups>
+            <!-- 状态图标的颜色：由 ResourcePage.xaml.cs 按状态切换，平时用主题色 -->
+            <VisualStateGroup x:Name="StatusIconStates">
+                <VisualState x:Name="StatusNormal" />
+                <VisualState x:Name="StatusMuted">
+                    <VisualState.Setters>
+                        <Setter Target="StatusMark.Foreground" Value="{ThemeResource XiyinTextSecondaryBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="StatusWarning">
+                    <VisualState.Setters>
+                        <Setter Target="StatusMark.Foreground" Value="{ThemeResource XiyinGoldBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="StatusError">
+                    <VisualState.Setters>
+                        <Setter Target="StatusMark.Foreground" Value="{ThemeResource XiyinLostBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <StackPanel Padding="{StaticResource XiyinPagePadding}" Spacing="16">
 
             <!-- 工具栏：与灵动岛同一行，左边已安装的包体，右边主要按钮、“⋯”菜单 -->
@@ -53,11 +75,33 @@
             </Grid>
 
             <!-- 提示条：只在需要处理时出现 -->
-            <InfoBar IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+            <InfoBar IsOpen="True"
+                     controls:Reveal.IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=OneWay}"
+                     Visibility="Collapsed"
                      Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
                      Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}"
                      Message="{x:Bind ViewModel.BannerText, Mode=OneWay}"
-                     CloseButtonClick="Banner_CloseButtonClick" />
+                     Closing="Banner_Closing" />
+
+            <!-- 取消任务后：到时间前可以继续下载 -->
+            <InfoBar IsOpen="True"
+                     controls:Reveal.IsOpen="{x:Bind ViewModel.HasDiscard, Mode=OneWay}"
+                     IsClosable="False"
+                     Severity="Informational"
+                     Title="任务已取消"
+                     Message="{x:Bind ViewModel.DiscardText, Mode=OneWay}"
+                     Visibility="Collapsed">
+                <StackPanel Margin="0,0,0,12"
+                            Orientation="Horizontal"
+                            Spacing="8">
+                    <Button Style="{StaticResource XiyinSmallCardPillButtonStyle}"
+                            Content="继续下载"
+                            Command="{x:Bind ViewModel.ContinueDiscardedCommand}" />
+                    <Button Style="{StaticResource XiyinSmallCardPillButtonStyle}"
+                            Content="立即删除"
+                            Command="{x:Bind ViewModel.DeleteDiscardedCommand}" />
+                </StackPanel>
+            </InfoBar>
 
             <!-- 状态：直接写在背景上，不用卡片 -->
             <StackPanel x:Name="StatusPanel" Margin="4,4,0,4" Spacing="4">
@@ -65,11 +109,28 @@
                            TextWrapping="Wrap"
                            Style="{StaticResource XiyinStatValueStyle}"
                            AutomationProperties.LiveSetting="Polite" />
-                <TextBlock Text="{x:Bind ViewModel.StatusSummary, Mode=OneWay}"
-                           FontSize="14"
-                           TextWrapping="Wrap"
-                           Foreground="{ThemeResource XiyinTextSecondaryBrush}"
-                           AutomationProperties.LiveSetting="Polite" />
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <controls:MotionIcon x:Name="StatusMark"
+                                         Glyph="{x:Bind ViewModel.StatusGlyph, Mode=OneWay}"
+                                         FontSize="16"
+                                         Effect="Spin"
+                                         IsActive="{x:Bind ViewModel.IsStatusBusy, Mode=OneWay}"
+                                         PopOnChange="True"
+                                         Margin="0,2,0,0"
+                                         VerticalAlignment="Top"
+                                         Foreground="{ThemeResource XiyinAccentBrush}" />
+                    <!-- 文字由 ResourcePage.xaml.cs 设置，等图标停稳后一起换 -->
+                    <TextBlock x:Name="StatusText"
+                               Grid.Column="1"
+                               FontSize="14"
+                               TextWrapping="Wrap"
+                               Foreground="{ThemeResource XiyinTextSecondaryBrush}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </Grid>
                 <TextBlock Margin="0,2,0,0"
                            TextTrimming="CharacterEllipsis"
                            Style="{StaticResource XiyinStatNoteStyle}">

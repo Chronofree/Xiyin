@@ -70,7 +70,17 @@ public sealed class ResourceTaskMonitor(
 
     public Task<bool> ResumeAsync() => client.ResumeAsync();
 
+    // 只清除任务，已下载的文件保留
     public Task<bool> CancelAsync() => client.CancelAsync();
+
+    // 用户取消：已下载的文件稍后删除
+    public Task<bool> CancelAndDiscardAsync()
+    {
+        LastResult = null;
+        return client.CancelAndDiscardAsync();
+    }
+
+    public Task<bool> DeleteDiscardedAsync() => client.DeleteDiscardedAsync();
 
     private void Apply()
     {

@@ -1,5 +1,5 @@
-﻿using System.Globalization;
-using System.Text.Json;
+﻿using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.Community;
 
@@ -126,47 +126,47 @@ public static class TowerParser
     public static AdversityData? ReadAdversity(string json) => Read(json, root =>
     {
         var difficulties = new List<AdversityDifficulty>();
-        foreach (var d in Items(root, "difficultyList"))
+        foreach (var d in root.ReadObjects("difficultyList"))
         {
             var areas = new List<AdversityArea>();
-            foreach (var a in Items(d, "towerAreaList"))
+            foreach (var a in d.ReadObjects("towerAreaList"))
             {
-                var floors = Items(a, "floorList")
+                var floors = a.ReadObjects("floorList")
                     .Select(f => new AdversityFloor(Int(f, "floor"), Int(f, "star"), Roles(f, "roleList")))
                     .OrderBy(f => f.Floor)
                     .ToList();
-                areas.Add(new AdversityArea(Int(a, "areaId"), Text(a, "areaName"), Int(a, "star"), Int(a, "maxStar"), floors));
+                areas.Add(new AdversityArea(Int(a, "areaId"), a.ReadString("areaName") ?? "", Int(a, "star"), Int(a, "maxStar"), floors));
             }
 
-            difficulties.Add(new AdversityDifficulty(Int(d, "difficulty"), Text(d, "difficultyName"), areas.OrderBy(a => a.Id).ToList()));
+            difficulties.Add(new AdversityDifficulty(Int(d, "difficulty"), d.ReadString("difficultyName") ?? "", areas.OrderBy(a => a.Id).ToList()));
         }
 
         var ordered = difficulties
             .OrderBy(d => d.Id == 3 ? 0 : 1)
             .ThenByDescending(d => d.Id)
             .ToList();
-        return new AdversityData(Bool(root, "isUnlock"), ordered);
+        return new AdversityData(root.ReadBool("isUnlock") == true, ordered);
     });
 
     public static MatrixData? ReadMatrix(string json) => Read(json, root =>
     {
         var modes = new List<MatrixMode>();
-        foreach (var m in Items(root, "modeDetails"))
+        foreach (var m in root.ReadObjects("modeDetails"))
         {
-            var teams = Items(m, "teams")
+            var teams = m.ReadObjects("teams")
                 .Select(t => new MatrixTeam(
                     Int(t, "round"),
                     Int(t, "score"),
                     Int(t, "passBoss"),
                     Int(t, "bossCount"),
                     Roles(t, "roleList"),
-                    Items(t, "buffs")
-                        .Select(b => new TowerBuff(Int(b, "buffId"), Text(b, "buffName"), Text(b, "buffIcon"), Text(b, "desc")))
+                    t.ReadObjects("buffs")
+                        .Select(b => new TowerBuff(Int(b, "buffId"), b.ReadString("buffName") ?? "", b.ReadString("buffIcon") ?? "", b.ReadString("desc") ?? ""))
                         .ToList()))
                 .ToList();
             modes.Add(new MatrixMode(
                 Int(m, "modeId"),
-                Bool(m, "hasRecord"),
+                m.ReadBool("hasRecord") == true,
                 Int(m, "score"),
                 Int(m, "rank"),
                 Int(m, "passBoss"),
@@ -176,7 +176,7 @@ public static class TowerParser
         }
 
         return new MatrixData(
-            Bool(root, "isUnlock"),
+            root.ReadBool("isUnlock") == true,
             Int(root, "cycleId"),
             Int(root, "reward"),
             Int(root, "totalReward"),
@@ -188,20 +188,20 @@ public static class TowerParser
     public static SlashData? ReadSlash(string json) => Read(json, root =>
     {
         var difficulties = new List<SlashDifficulty>();
-        foreach (var d in Items(root, "difficultyList"))
+        foreach (var d in root.ReadObjects("difficultyList"))
         {
-            var challenges = Items(d, "challengeList")
+            var challenges = d.ReadObjects("challengeList")
                 .Select(c => new SlashChallenge(
                     Int(c, "challengeId"),
-                    Text(c, "challengeName"),
-                    Text(c, "rank"),
+                    c.ReadString("challengeName") ?? "",
+                    c.ReadString("rank") ?? "",
                     Int(c, "score"),
-                    Items(c, "halfList")
+                    c.ReadObjects("halfList")
                         .Select(h => new SlashHalf(
                             Int(h, "score"),
-                            Text(h, "buffName"),
-                            Text(h, "buffIcon"),
-                            Text(h, "buffDescription"),
+                            h.ReadString("buffName") ?? "",
+                            h.ReadString("buffIcon") ?? "",
+                            h.ReadString("buffDescription") ?? "",
                             Int(h, "buffQuality"),
                             Roles(h, "roleList")))
                         .ToList()))
@@ -209,14 +209,14 @@ public static class TowerParser
                 .ToList();
             difficulties.Add(new SlashDifficulty(
                 Int(d, "difficulty"),
-                Text(d, "difficultyName"),
+                d.ReadString("difficultyName") ?? "",
                 Int(d, "allScore"),
                 Int(d, "maxScore"),
-                Text(d, "teamIcon"),
+                d.ReadString("teamIcon") ?? "",
                 challenges));
         }
 
-        return new SlashData(Bool(root, "isUnlock"), difficulties.OrderBy(d => d.Id).ToList());
+        return new SlashData(root.ReadBool("isUnlock") == true, difficulties.OrderBy(d => d.Id).ToList());
     });
 
     private static T? Read<T>(string json, Func<JsonElement, T> read)
@@ -238,7 +238,7 @@ public static class TowerParser
         try
         {
             using var document = JsonDocument.Parse(json);
-            return Long(document.RootElement, name);
+            return document.RootElement.ReadLongOrText(name);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
@@ -246,40 +246,12 @@ public static class TowerParser
         }
     }
 
-    private static IEnumerable<JsonElement> Items(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(name, out var list)
-        && list.ValueKind == JsonValueKind.Array
-            ? list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList()
-            : Enumerable.Empty<JsonElement>();
-
     private static IReadOnlyList<TowerRole> Roles(JsonElement element, string name) =>
-        Items(element, name).Select(r => new TowerRole(Int(r, "roleId"), Text(r, "iconUrl"))).ToList();
+        element.ReadObjects(name).Select(r => new TowerRole(Int(r, "roleId"), r.ReadString("iconUrl") ?? "")).ToList();
 
     private static int Int(JsonElement element, string name) =>
-        Long(element, name) is { } value && value >= int.MinValue && value <= int.MaxValue ? (int)value : 0;
-
-    private static long? Long(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value))
-        {
-            return null;
-        }
-
-        return value.ValueKind switch
-        {
-            JsonValueKind.Number when value.TryGetInt64(out var number) => number,
-            JsonValueKind.String when long.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) => number,
-            _ => null,
-        };
-    }
-
-    private static string Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
-
-    private static bool Bool(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+        element.ReadLongOrText(name) is { } value && value >= int.MinValue && value <= int.MaxValue ? (int)value : 0;
 
     private static DateTimeOffset? Time(JsonElement element, string name) =>
-        Long(element, name) is { } ms && ms > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
+        element.ReadLongOrText(name) is { } ms && ms > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
 }

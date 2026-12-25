@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 using System.Text.Json;
+using Xiyin.Core.Common;
 using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Gacha;
@@ -70,13 +71,13 @@ public static class GachaCatalogParser
     private static GachaPool? ParsePool(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object
-            || ReadInt(element, "type") is not { } type
-            || ReadInt(element, "fiveStarPity") is not { } fiveStarPity
-            || ReadInt(element, "fourStarPity") is not { } fourStarPity
+            || element.ReadInt("type") is not { } type
+            || element.ReadInt("fiveStarPity") is not { } fiveStarPity
+            || element.ReadInt("fourStarPity") is not { } fourStarPity
             || !element.TryGetProperty("name", out var nameElement)
             || nameElement.ValueKind != JsonValueKind.String
             || string.IsNullOrWhiteSpace(nameElement.GetString())
-            || ReadBool(element, "fiftyFifty") is not { } fiftyFifty
+            || element.ReadBool("fiftyFifty") is not { } fiftyFifty
             || type is < 1 or > 99
             || fiveStarPity < 1
             || fourStarPity < 1)
@@ -87,7 +88,7 @@ public static class GachaCatalogParser
         var beginner = false;
         if (element.TryGetProperty("beginner", out _))
         {
-            if (ReadBool(element, "beginner") is not { } value)
+            if (element.ReadBool("beginner") is not { } value)
             {
                 return null;
             }
@@ -97,16 +98,6 @@ public static class GachaCatalogParser
 
         return new GachaPool(type, nameElement.GetString()!.Trim(), fiveStarPity, fourStarPity, fiftyFifty, beginner);
     }
-
-    private static int? ReadInt(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
-            ? number
-            : null;
-
-    private static bool? ReadBool(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? value.GetBoolean()
-            : null;
 }
 
 public interface IGachaCatalogProvider
@@ -152,6 +143,6 @@ public sealed class GachaCatalogProvider : IGachaCatalogProvider
             ?? throw new InvalidOperationException($"找不到内置资源 {ResourceName}");
         using var reader = new StreamReader(stream);
         return GachaCatalogParser.Parse(reader.ReadToEnd())
-            ?? throw new InvalidOperationException("内置 pools.json 格式不对");
+            ?? throw new InvalidOperationException("内置 pools.json 格式不正确");
     }
 }

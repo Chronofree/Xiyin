@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using System.Text.Json;
+using Xiyin.Core.Common;
 using Xiyin.Core.Game;
 
 namespace Xiyin.Core.Resource;
@@ -54,6 +55,14 @@ public sealed record ResourceCheckResult(
     MinimalSizes? Minimal = null)
 {
     public IReadOnlyList<PackPlan> PackPlans => Packs ?? [];
+
+    // 官方当前开放的版本；没读到清单时为 null
+    public string? OnlineVersion => State switch
+    {
+        ResourceCheckState.UpdateAvailable => TargetVersion,
+        ResourceCheckState.UpToDate or ResourceCheckState.PredownloadAvailable => LocalVersion,
+        _ => null,
+    };
 
     public long DownloadBytes => PackPlans.Sum(p => p.DownloadBytes);
 
@@ -166,7 +175,7 @@ public static class ResourceCheckJson
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || !Enum.TryParse<ResourceCheckState>(StringOf(root, "state"), out var state)
+                || !Enum.TryParse<ResourceCheckState>(root.ReadString("state"), out var state)
                 || !root.TryGetProperty("checkedAt", out var time)
                 || time.ValueKind != JsonValueKind.String
                 || !time.TryGetDateTimeOffset(out var checkedAt))
@@ -180,17 +189,17 @@ public static class ResourceCheckJson
                 foreach (var item in list.EnumerateArray())
                 {
                     if (item.ValueKind == JsonValueKind.Object
-                        && StringOf(item, "pack") is { } name
-                        && StringOf(item, "from") is { } from
-                        && StringOf(item, "to") is { } to)
+                        && item.ReadString("pack") is { } name
+                        && item.ReadString("from") is { } from
+                        && item.ReadString("to") is { } to)
                     {
                         packs.Add(new PackPlan(
                             name,
                             from,
                             to,
                             item.TryGetProperty("patch", out var patch) && patch.ValueKind == JsonValueKind.True,
-                            LongOf(item, "download"),
-                            LongOf(item, "required")));
+                            item.ReadLong("download") ?? 0,
+                            item.ReadLong("required") ?? 0));
                     }
                 }
             }
@@ -198,12 +207,12 @@ public static class ResourceCheckJson
             return new ResourceCheckResult(
                 state,
                 checkedAt,
-                StringOf(root, "bundle"),
-                StringOf(root, "localVersion"),
-                StringOf(root, "targetVersion"),
+                root.ReadString("bundle"),
+                root.ReadString("localVersion"),
+                root.ReadString("targetVersion"),
                 packs,
                 root.TryGetProperty("minimal", out var minimal) && minimal.ValueKind == JsonValueKind.Object
-                    ? new MinimalSizes(LongOf(minimal, "download"), LongOf(minimal, "required"))
+                    ? new MinimalSizes(minimal.ReadLong("download") ?? 0, minimal.ReadLong("required") ?? 0)
                     : null);
         }
         catch (JsonException)
@@ -219,16 +228,4 @@ public static class ResourceCheckJson
             writer.WriteString(name, value);
         }
     }
-
-    private static string? StringOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static long LongOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value)
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetInt64(out var number)
-            ? number
-            : 0;
 }

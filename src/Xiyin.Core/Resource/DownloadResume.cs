@@ -6,6 +6,7 @@ public sealed class DownloadResume
     private readonly object _lock = new();
     private readonly HashSet<string> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _inspected = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _partials = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HashSet<int>> _chunks = new(StringComparer.OrdinalIgnoreCase);
 
     // 完整的文件第一次计入时返回 true
@@ -23,6 +24,23 @@ public sealed class DownloadResume
         lock (_lock)
         {
             return _inspected.Add(path);
+        }
+    }
+
+    // 上次暂停时没下完的那一块已计入进度
+    public void CountPartial(string path)
+    {
+        lock (_lock)
+        {
+            _partials.Add(path);
+        }
+    }
+
+    public bool IsPartialCounted(string path)
+    {
+        lock (_lock)
+        {
+            return _partials.Contains(path);
         }
     }
 

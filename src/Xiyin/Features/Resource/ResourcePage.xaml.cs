@@ -3,7 +3,8 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Xiyin.Core.Logging;
+using Xiyin.Controls;
+using Xiyin.Core.Resource;
 using Xiyin.Themes;
 
 namespace Xiyin.Features.Resource;
@@ -19,8 +20,9 @@ public sealed partial class ResourcePage : Page
 
         Loaded += (_, _) =>
         {
-            ViewModel.PropertyChanged += OnViewModelPropertyChanged;
             ViewModel.Activate();
+            ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            ShowStatus();
             MotionHelper.PlayCardEnter(StatusPanel, TimeSpan.Zero);
             if (ViewModel.HasTask)
             {
@@ -34,10 +36,30 @@ public sealed partial class ResourcePage : Page
         };
     }
 
+    // 状态说明的文字和图标颜色
+    private void ShowStatus()
+    {
+        StatusText.Text = ViewModel.StatusSummary;
+        VisualStateManager.GoToState(
+            this,
+            ViewModel.StatusIcon switch
+            {
+                ResourceStatusIcon.Info or ResourceStatusIcon.Checking => "StatusMuted",
+                ResourceStatusIcon.Warning => "StatusWarning",
+                ResourceStatusIcon.Error => "StatusError",
+                _ => "StatusNormal",
+            },
+            false);
+    }
+
     // 任务开始时任务卡片弹出
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ResourceViewModel.HasTask) && ViewModel.HasTask)
+        if (e.PropertyName is nameof(ResourceViewModel.StatusSummary) or nameof(ResourceViewModel.StatusIcon))
+        {
+            StatusMark.WhenSettled(ShowStatus);
+        }
+        else if (e.PropertyName == nameof(ResourceViewModel.HasTask) && ViewModel.HasTask)
         {
             MotionHelper.PlayCardEnter(TaskCard, TimeSpan.Zero);
         }
@@ -48,13 +70,18 @@ public sealed partial class ResourcePage : Page
     public string PercentText(double percent) =>
         ((int)Math.Floor(percent)).ToString(CultureInfo.InvariantCulture) + "%";
 
-    private void Banner_CloseButtonClick(InfoBar sender, object args) => ViewModel.BannerClosed();
+    // 不让系统直接收起，改为带动画收起
+    private void Banner_Closing(InfoBar sender, InfoBarClosingEventArgs args)
+    {
+        args.Cancel = true;
+        ViewModel.CloseBanner();
+    }
 
     private async void Repair_Click(object sender, RoutedEventArgs e)
     {
         var confirmed = await ConfirmAsync(
             "校验并修复",
-            "逐个核对全部游戏文件（约 100 GB），有问题的文件重新下载。机械硬盘上可能要十几分钟；进行中不能启动游戏。",
+            "将逐个校验全部游戏文件（约 100 GB），并重新下载有问题的文件。使用机械硬盘时可能需要十几分钟，期间无法启动游戏。",
             "开始校验");
         if (confirmed && ViewModel.RepairCommand.CanExecute(null))
         {
@@ -67,9 +94,10 @@ public sealed partial class ResourcePage : Page
 
     private async void ManageBundles_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.CurrentInstall is { } info)
+        if (ViewModel.CurrentInstall is { } info
+            && await GameDialogs.ManageBundlesAsync(XamlRoot, ActualTheme, info))
         {
-            await GameDialogs.ManageBundlesAsync(XamlRoot, ActualTheme, info);
+            await ViewModel.AfterBundlesChangedAsync();
         }
     }
 
@@ -86,7 +114,7 @@ public sealed partial class ResourcePage : Page
     {
         var confirmed = await ConfirmAsync(
             "取消任务",
-            "已下载的文件会保留在临时目录，下次更新时继续使用。",
+            await ViewModel.CancelNoteAsync(),
             "取消任务");
         if (confirmed)
         {
@@ -96,26 +124,7 @@ public sealed partial class ResourcePage : Page
 
     private async Task<bool> ConfirmAsync(string title, string content, string primary)
     {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            RequestedTheme = ActualTheme,
-            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
-            Title = title,
-            Content = content,
-            PrimaryButtonText = primary,
-            CloseButtonText = "返回",
-            DefaultButton = ContentDialogButton.Close,
-        };
-
-        try
-        {
-            return await dialog.ShowAsync() == ContentDialogResult.Primary;
-        }
-        catch (Exception ex)
-        {
-            Log.Warning("资源", "确认框没能显示", ex);
-            return false;
-        }
+        var dialog = Dialogs.Create(title, content, primary, "返回", ContentDialogButton.Close);
+        return await Dialogs.ShowAsync(dialog, this, "资源") == ContentDialogResult.Primary;
     }
 }

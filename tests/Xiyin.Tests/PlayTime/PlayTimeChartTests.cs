@@ -86,6 +86,41 @@ public sealed class PlayTimeChartTests
         Assert.Equal(30, PlayTimeChart.Build(empty, ChartPeriod.Month, D(11, 10), D(11, 16)).Bars.Count);
     }
 
+    [Fact]
+    public void 点选_本周之后的日子能点_下一周不能点()
+    {
+        var selection = new ChartSelection(D(12, 21), null, D(12, 25));
+
+        Assert.True(selection.CanOpen(D(12, 1)));
+        Assert.True(selection.CanOpen(D(12, 27)));
+        Assert.False(selection.CanOpen(D(12, 28)));
+    }
+
+    [Fact]
+    public void 点选_只包含那一周()
+    {
+        var selection = new ChartSelection(D(11, 30), D(12, 1), D(12, 25));
+
+        Assert.True(selection.Contains(D(12, 1)));
+        Assert.True(selection.Contains(D(12, 6)));
+        Assert.False(selection.Contains(D(12, 7)));
+    }
+
+    [Fact]
+    public void 是否正显示今天_月视图还要是同一周()
+    {
+        Assert.True(PlayTimeChart.IsCurrent(ChartPeriod.Month, D(12, 21), today: D(12, 25)));
+        Assert.False(PlayTimeChart.IsCurrent(ChartPeriod.Month, D(12, 15), today: D(12, 25)));
+        Assert.False(PlayTimeChart.IsCurrent(ChartPeriod.Month, D(11, 30), today: D(12, 1)));
+    }
+
+    [Fact]
+    public void 是否正显示今天_周视图跨月也算()
+    {
+        Assert.True(PlayTimeChart.IsCurrent(ChartPeriod.Week, D(11, 30), today: D(12, 1)));
+        Assert.False(PlayTimeChart.IsCurrent(ChartPeriod.Week, D(11, 29), today: D(12, 1)));
+    }
+
     [Theory]
     [InlineData(0, 2, 1)]
     [InlineData(0.5, 2, 1)]

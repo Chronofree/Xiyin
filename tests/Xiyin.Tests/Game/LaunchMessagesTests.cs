@@ -39,7 +39,7 @@ public sealed class LaunchMessagesTests
         var notice = LaunchMessages.For(new LaunchOutcome(GameLaunchResult.CustomProgramNotFound, ProgramPath: @"E:\Mods\WWMI\WWMI Loader.exe"));
 
         Assert.Equal(NoticeKind.Error, notice.Kind);
-        Assert.Equal("找不到自定义启动程序", notice.Title);
+        Assert.Equal("未找到自定义启动程序", notice.Title);
         Assert.Contains(@"E:\Mods\WWMI\WWMI Loader.exe", notice.Text);
     }
 
@@ -48,7 +48,7 @@ public sealed class LaunchMessagesTests
     {
         var notice = LaunchMessages.For(new LaunchOutcome(GameLaunchResult.CustomProgramNotFound));
 
-        Assert.Contains("还没有选择程序", notice.Text);
+        Assert.Contains("尚未选择程序", notice.Text);
     }
 
     [Theory]
@@ -110,7 +110,7 @@ public sealed class LaunchMessagesTests
         var notice = LaunchMessages.LaunchTimedOut();
 
         Assert.Equal(NoticeKind.Warning, notice.Kind);
-        Assert.Equal("没有检测到游戏", notice.Title);
+        Assert.Equal("未检测到游戏", notice.Title);
         Assert.Contains("60 秒", notice.Text);
     }
 

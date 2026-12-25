@@ -1,5 +1,5 @@
-﻿using System.Globalization;
-using System.Text.Json;
+﻿using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.Community;
 
@@ -78,11 +78,11 @@ public static class BriefingParser
             {
                 var name = BriefingKinds.Key(kind) + "s";
                 var list = new List<BriefingPeriod>();
-                foreach (var item in Items(root, name))
+                foreach (var item in root.ReadObjects(name))
                 {
-                    if (Long(item, "index") is { } index && index > 0 && index <= int.MaxValue)
+                    if (item.ReadLongOrText("index") is { } index && index > 0 && index <= int.MaxValue)
                     {
-                        list.Add(new BriefingPeriod(kind, (int)index, Text(item, "title")));
+                        list.Add(new BriefingPeriod(kind, (int)index, item.ReadString("title") ?? ""));
                     }
                 }
 
@@ -108,26 +108,26 @@ public static class BriefingParser
                 return null;
             }
 
-            var resources = Items(root, "itemList")
-                .Where(i => Long(i, "type") is not null)
+            var resources = root.ReadObjects("itemList")
+                .Where(i => i.ReadLongOrText("type") is not null)
                 .Select(i => new BriefingResource(
-                    (int)Long(i, "type")!.Value,
-                    Long(i, "total") ?? 0,
-                    Text(i, "inc"),
+                    (int)i.ReadLongOrText("type")!.Value,
+                    i.ReadLongOrText("total") ?? 0,
+                    i.ReadString("inc") ?? "",
                     Sources(i, "detail")))
                 .ToList();
 
             // 没有 itemList 时退回旧字段，只有贝币和星声
             if (resources.Count == 0)
             {
-                if (Long(root, "totalCoin") is { } coin)
+                if (root.ReadLongOrText("totalCoin") is { } coin)
                 {
-                    resources.Add(new BriefingResource(1, coin, Text(root, "coinInc"), Sources(root, "coinList")));
+                    resources.Add(new BriefingResource(1, coin, root.ReadString("coinInc") ?? "", Sources(root, "coinList")));
                 }
 
-                if (Long(root, "totalStar") is { } star)
+                if (root.ReadLongOrText("totalStar") is { } star)
                 {
-                    resources.Add(new BriefingResource(2, star, Text(root, "starInc"), Sources(root, "starList")));
+                    resources.Add(new BriefingResource(2, star, root.ReadString("starInc") ?? "", Sources(root, "starList")));
                 }
             }
 
@@ -140,31 +140,8 @@ public static class BriefingParser
     }
 
     private static IReadOnlyList<BriefingSource> Sources(JsonElement element, string name) =>
-        Items(element, name)
-            .OrderBy(s => Long(s, "sort") ?? 0)
-            .Select(s => new BriefingSource(Text(s, "type"), Long(s, "num") ?? 0))
+        element.ReadObjects(name)
+            .OrderBy(s => s.ReadLongOrText("sort") ?? 0)
+            .Select(s => new BriefingSource(s.ReadString("type") ?? "", s.ReadLongOrText("num") ?? 0))
             .ToList();
-
-    private static IEnumerable<JsonElement> Items(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
-            ? list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList()
-            : Enumerable.Empty<JsonElement>();
-
-    private static long? Long(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value))
-        {
-            return null;
-        }
-
-        return value.ValueKind switch
-        {
-            JsonValueKind.Number when value.TryGetInt64(out var number) => number,
-            JsonValueKind.String when long.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) => number,
-            _ => null,
-        };
-    }
-
-    private static string Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
 }

@@ -37,6 +37,18 @@ public sealed class GameDataParserTests
     }
 
     [Theory]
+    [InlineData("\"https://example.com/energy.png\"", "https://example.com/energy.png")]
+    [InlineData("\"http://example.com/energy.png\"", null)]
+    [InlineData("\"\"", null)]
+    [InlineData("null", null)]
+    public void 每日数据_图片地址只要https(string img, string? expected)
+    {
+        var json = "{\"serverTime\":1,\"energyData\":{\"cur\":1,\"total\":2,\"img\":" + img + "}}";
+
+        Assert.Equal(expected, GameDataParser.ReadDaily(json)!.Energy!.ImageUrl);
+    }
+
+    [Theory]
     [InlineData("not json")]
     [InlineData("[]")]
     [InlineData("""{"energyData":{}}""")]

@@ -8,6 +8,11 @@
         <Style x:Key="BarStyle" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource XiyinAccentBrush}" />
         </Style>
+        <Style x:Key="HoverStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="{ThemeResource XiyinTextTertiaryBrush}" />
+            <Setter Property="Opacity" Value="0" />
+        </Style>
         <Style x:Key="GridLineStyle" TargetType="Border">
             <Setter Property="Height" Value="1" />
             <Setter Property="VerticalAlignment" Value="Top" />
@@ -37,6 +42,18 @@
 
         <Grid x:Name="Plot" Grid.Column="1">
             <Grid x:Name="GridLines" IsHitTestVisible="False" />
+            <!-- 时间轴正在显示的那一周 -->
+            <Border x:Name="WeekBand"
+                    HorizontalAlignment="Left"
+                    CornerRadius="4"
+                    Background="{ThemeResource XiyinTextTertiaryBrush}"
+                    Opacity="0.14"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="BandOffset" />
+                </Border.RenderTransform>
+            </Border>
             <Grid x:Name="Bars" />
             <Canvas IsHitTestVisible="False">
                 <Line x:Name="AverageLine"

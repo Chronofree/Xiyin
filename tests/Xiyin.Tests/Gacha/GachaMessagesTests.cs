@@ -20,11 +20,11 @@ public sealed class GachaMessagesTests
 
     [Theory]
     [InlineData(GachaUpdateKind.UpToDate, NoticeKind.Info, "已是最新")]
-    [InlineData(GachaUpdateKind.NoRecords, NoticeKind.Warning, "没有获取到记录")]
-    [InlineData(GachaUpdateKind.NoGameDirectory, NoticeKind.Warning, "找不到游戏目录")]
-    [InlineData(GachaUpdateKind.NeedOpenRecord, NoticeKind.Warning, "没有找到唤取记录链接")]
-    [InlineData(GachaUpdateKind.LoggingDisabled, NoticeKind.Warning, "游戏日志被关闭了")]
-    [InlineData(GachaUpdateKind.LogUnreadable, NoticeKind.Warning, "暂时读不了游戏日志")]
+    [InlineData(GachaUpdateKind.NoRecords, NoticeKind.Warning, "未获取到记录")]
+    [InlineData(GachaUpdateKind.NoGameDirectory, NoticeKind.Warning, "未找到游戏目录")]
+    [InlineData(GachaUpdateKind.NeedOpenRecord, NoticeKind.Warning, "未找到唤取记录链接")]
+    [InlineData(GachaUpdateKind.LoggingDisabled, NoticeKind.Warning, "游戏日志已关闭")]
+    [InlineData(GachaUpdateKind.LogUnreadable, NoticeKind.Warning, "暂时无法读取游戏日志")]
     public void 各种结果的标题(GachaUpdateKind kind, NoticeKind expectedKind, string title)
     {
         var notice = GachaMessages.For(new GachaUpdateOutcome(kind), Catalog);
@@ -50,8 +50,8 @@ public sealed class GachaMessagesTests
 
         Assert.Equal(NoticeKind.Error, notice.Kind);
         Assert.Contains("服务器返回：链接已失效（代码 -1）", notice.Text);
-        Assert.Contains("在游戏里重新打开", notice.Text);
-        Assert.Contains("在「角色常驻唤取」失败，本次没有保存任何记录。", notice.Text);
+        Assert.Contains("在游戏中重新打开", notice.Text);
+        Assert.Contains("在「角色常驻唤取」失败，本次未保存任何记录。", notice.Text);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class GachaMessagesTests
     }
 
     [Theory]
-    [InlineData(GachaApiStatus.HttpError, "服务器出错")]
+    [InlineData(GachaApiStatus.HttpError, "服务器错误")]
     [InlineData(GachaApiStatus.Timeout, "请求超时")]
     [InlineData(GachaApiStatus.NetworkError, "网络连接失败")]
     [InlineData(GachaApiStatus.InvalidResponse, "无法识别返回的数据")]
@@ -73,7 +73,7 @@ public sealed class GachaMessagesTests
 
         Assert.Equal(NoticeKind.Error, notice.Kind);
         Assert.Equal(title, notice.Title);
-        Assert.EndsWith("本次没有保存任何记录。", notice.Text);
+        Assert.EndsWith("本次未保存任何记录。", notice.Text);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class GachaMessagesTests
         var notice = GachaMessages.For(Imported(added: 2));
 
         Assert.Equal(NoticeKind.Success, notice.Kind);
-        Assert.Equal("UID 100***001：文件里 2 条，新增 2 条。", notice.Text);
+        Assert.Equal("UID 100***001：文件中 2 条，新增 2 条。", notice.Text);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class GachaMessagesTests
         var notice = GachaMessages.For(new GachaImportOutcome(GachaImportKind.Invalid, [], Parse: parse));
 
         Assert.Equal(NoticeKind.Warning, notice.Kind);
-        Assert.Equal("第 1 个账号的第 2 条记录：缺少 name。整个文件都没有导入。", notice.Text);
+        Assert.Equal("第 1 个账号的第 2 条记录：缺少 name。未导入任何记录。", notice.Text);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class GachaMessagesTests
 
         var notice = GachaMessages.For(new GachaImportOutcome(GachaImportKind.Invalid, [], Parse: parse));
 
-        Assert.StartsWith("这不是有效的 JSON 文件。", notice.Text);
+        Assert.StartsWith("文件不是有效的 JSON 格式。", notice.Text);
     }
 
     [Fact]

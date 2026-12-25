@@ -4,13 +4,10 @@ namespace Xiyin.Tests.PlayTime;
 
 public sealed class PlayTimeTextTests
 {
-    private static readonly TimeZoneInfo Zone =
-        TimeZoneInfo.CreateCustomTimeZone("Xiyin+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8");
-
     private static readonly DateTimeOffset Now = new(2026, 11, 16, 20, 0, 0, TimeSpan.FromHours(8));
 
-    private static PlayTimeSummary Summary(DateTimeOffset? last, bool playing = false) =>
-        new(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, last, playing, last is not null || playing);
+    private static PlayTimeSummary Summary(DateTimeOffset? last) =>
+        new(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, last, false, last is not null);
 
     [Theory]
     [InlineData(0, "0 分钟")]
@@ -52,24 +49,5 @@ public sealed class PlayTimeTextTests
     public void 简短时长_没有任何记录_显示暂无记录()
     {
         Assert.Equal("暂无记录", PlayTimeText.Short(Summary(null), TimeSpan.Zero));
-    }
-
-    [Fact]
-    public void 上次游玩_正在游玩和没有记录()
-    {
-        Assert.Equal("正在游玩", PlayTimeText.LastPlayed(Summary(Now, playing: true), Now, Zone));
-        Assert.Equal("暂无记录", PlayTimeText.LastPlayed(Summary(null), Now, Zone));
-    }
-
-    [Theory]
-    [InlineData(2026, 11, 16, 9, 5, "今天 09:05")]
-    [InlineData(2026, 11, 15, 23, 30, "昨天 23:30")]
-    [InlineData(2026, 11, 1, 10, 0, "11月1日")]
-    [InlineData(2025, 12, 31, 22, 0, "2025年12月31日")]
-    public void 上次游玩_日期文字(int year, int month, int day, int hour, int minute, string expected)
-    {
-        var last = new DateTimeOffset(year, month, day, hour, minute, 0, TimeSpan.FromHours(8));
-
-        Assert.Equal(expected, PlayTimeText.LastPlayed(Summary(last), Now, Zone));
     }
 }

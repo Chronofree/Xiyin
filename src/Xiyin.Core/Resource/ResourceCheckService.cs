@@ -7,8 +7,14 @@ namespace Xiyin.Core.Resource;
 
 public interface IResourceCheckService
 {
-    // 最近一次检查的结果（包括上次运行时保存的）
+    // 最近一次检查的结果（包括上次运行时保存的）；检查失败时保留还能用的上次结果
     ResourceCheckResult? Last { get; }
+
+    // 本次运行里最近一次检查是否失败
+    bool LastFailed { get; }
+
+    // 每次检查结束时触发，在线程池上调用
+    event Action? Completed;
 
     // 没检查过、上次失败或距上次超过 maxAge
     bool NeedsCheck(TimeSpan maxAge);
@@ -32,6 +38,9 @@ public sealed class ResourceCheckService(
     private Task<ResourceCheckResult>? _running;
     private ResourceCheckResult? _last;
     private bool _loaded;
+    private bool _lastFailed;
+
+    public event Action? Completed;
 
     public ResourceCheckResult? Last
     {
@@ -50,8 +59,20 @@ public sealed class ResourceCheckService(
         }
     }
 
+    public bool LastFailed
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _lastFailed;
+            }
+        }
+    }
+
     public bool NeedsCheck(TimeSpan maxAge) =>
-        Last is not { } last
+        LastFailed
+        || Last is not { } last
         || last.State == ResourceCheckState.Failed
         || time.GetUtcNow() - last.CheckedAt >= maxAge;
 
@@ -75,15 +96,36 @@ public sealed class ResourceCheckService(
         Log.Info("资源", "开始检查更新");
         var result = await EvaluateAsync(cancellationToken);
         Log.Info("资源", Describe(result));
-        settings.Set(SettingKeys.ResourceLastCheck, ResourceCheckJson.Write(result));
-        lock (_lock)
+        var keepsLast = KeepsLast(result);
+        if (keepsLast)
         {
-            _last = result;
-            _loaded = true;
+            Log.Info("资源", "沿用上次的检查结果");
+        }
+        else
+        {
+            settings.Set(SettingKeys.ResourceLastCheck, ResourceCheckJson.Write(result));
         }
 
+        lock (_lock)
+        {
+            _lastFailed = result.State == ResourceCheckState.Failed;
+            if (!keepsLast)
+            {
+                _last = result;
+                _loaded = true;
+            }
+        }
+
+        Completed?.Invoke();
         return result;
     }
+
+    // 这次失败，而上次成功的结果还对得上现在的包体和版本
+    private bool KeepsLast(ResourceCheckResult result) =>
+        result.State == ResourceCheckState.Failed
+        && Last is { State: not ResourceCheckState.Failed } last
+        && last.Bundle == result.Bundle
+        && last.LocalVersion == result.LocalVersion;
 
     // 日志里的一行结果；没有目标版本时只写当前版本
     public static string Describe(ResourceCheckResult result)

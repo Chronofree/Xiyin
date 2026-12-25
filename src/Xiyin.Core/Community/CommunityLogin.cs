@@ -61,7 +61,7 @@ public sealed class CommunityLogin(ICommunityApi api, ICommunityAccountStore acc
 
         if (token.Any(char.IsWhiteSpace) || deviceId.Any(char.IsWhiteSpace))
         {
-            return LoginOutcome.Fail(LoginOutcomeKind.InvalidInput, "token 或设备码中间有空格或换行，请检查是否复制完整。");
+            return LoginOutcome.Fail(LoginOutcomeKind.InvalidInput, "token 或设备码中包含空格或换行，请检查是否复制完整。");
         }
 
         return await SaveAsync(new CommunityCredential(token, deviceId));
@@ -80,14 +80,14 @@ public sealed class CommunityLogin(ICommunityApi api, ICommunityAccountStore acc
 
         if (list.Count == 0)
         {
-            return LoginOutcome.Fail(LoginOutcomeKind.NoRoles, "这个账号没有绑定鸣潮角色，没有保存。");
+            return LoginOutcome.Fail(LoginOutcomeKind.NoRoles, "该账号未绑定鸣潮角色，未保存。");
         }
 
         return accounts.SaveLogin(list, credential, time.GetUtcNow()) switch
         {
             SaveLoginResult.Added => new LoginOutcome(LoginOutcomeKind.Added, list, $"已添加 {list.Count} 个角色：{string.Join("、", list.Select(r => r.RoleName))}。"),
-            SaveLoginResult.Updated => new LoginOutcome(LoginOutcomeKind.Updated, list, "已更新这个账号的登录信息。"),
-            _ => LoginOutcome.Fail(LoginOutcomeKind.TooManyAccounts, $"最多保存 {SqliteCommunityAccountStore.MaxAccounts} 个账号，请先退出一个再添加。"),
+            SaveLoginResult.Updated => new LoginOutcome(LoginOutcomeKind.Updated, list, "已更新该账号的登录信息。"),
+            _ => LoginOutcome.Fail(LoginOutcomeKind.TooManyAccounts, $"最多保存 {SqliteCommunityAccountStore.MaxAccounts} 个账号，请先退出一个账号再添加。"),
         };
     }
 }

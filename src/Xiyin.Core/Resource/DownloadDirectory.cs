@@ -31,10 +31,50 @@ public static class DownloadDirectory
     public static void RemoveAll(string gameDirectory) => TryDelete(Root(gameDirectory));
 
     // 删除这个版本的文件夹；临时目录空了就一起删
-    public static void RemoveVersion(string gameDirectory, string version)
+    public static void RemoveVersion(string gameDirectory, string version) => Remove(ForVersion(gameDirectory, version));
+
+    // 删除整个临时目录或其中一个版本，别的文件夹不删；删干净时返回 true
+    public static bool Remove(string folder)
     {
-        TryDelete(ForVersion(gameDirectory, version));
-        var root = Root(gameDirectory);
+        if (RootOf(folder) is not { } root)
+        {
+            return false;
+        }
+
+        TryDelete(folder);
+        RemoveIfEmpty(root);
+        return !Directory.Exists(folder);
+    }
+
+    // 两个文件夹相同，或一个在另一个里面
+    public static bool Overlaps(string a, string b)
+    {
+        var first = WithSeparator(a);
+        var second = WithSeparator(b);
+        return first.StartsWith(second, StringComparison.OrdinalIgnoreCase)
+            || second.StartsWith(first, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Normalize(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+
+    private static string WithSeparator(string folder) => Normalize(folder) + Path.DirectorySeparatorChar;
+
+    private static string? RootOf(string folder)
+    {
+        var full = Normalize(folder);
+        if (IsRoot(full))
+        {
+            return full;
+        }
+
+        return Path.GetDirectoryName(full) is { } parent && IsRoot(parent) ? parent : null;
+    }
+
+    private static bool IsRoot(string folder) =>
+        string.Equals(Path.GetFileName(folder), FolderName, StringComparison.OrdinalIgnoreCase);
+
+    private static void RemoveIfEmpty(string root)
+    {
         try
         {
             if (Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())

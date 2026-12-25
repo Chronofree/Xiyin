@@ -120,8 +120,10 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <local:BarChart Height="228"
+                            <local:BarChart x:Name="DailyChart"
+                                            Height="228"
                                             VerticalAlignment="Bottom"
+                                            Selection="{x:Bind ViewModel.Selection, Mode=OneWay}"
                                             Data="{x:Bind ViewModel.Chart, Mode=OneWay}" />
 
                             <StackPanel x:Name="TimelinePanel" Grid.Column="1" Spacing="6">
@@ -130,7 +132,8 @@
                                     <Run Text="时间轴 ·" />
                                     <Run Text="{x:Bind ViewModel.TimelineRangeText, Mode=OneWay}" />
                                 </TextBlock>
-                                <local:DailyTimeline Rows="{x:Bind ViewModel.Timeline, Mode=OneWay}"
+                                <local:DailyTimeline x:Name="WeekTimeline"
+                                                     Rows="{x:Bind ViewModel.Timeline, Mode=OneWay}"
                                                      Zone="{x:Bind ViewModel.Zone}" />
                             </StackPanel>
                         </Grid>

@@ -69,6 +69,42 @@ public sealed class WindowLayoutTests
         Assert.Equal((0, 0), WindowLayout.CenterIn(2000, 1100, Fhd));
     }
 
+    [Fact]
+    public void 放在主窗口中间()
+    {
+        var owner = new PixelRect(300, 100, 1280, 720);
+
+        Assert.Equal(new PixelRect(720, 110, 440, 700), WindowLayout.CenterOver(440, 700, owner, Fhd));
+    }
+
+    [Fact]
+    public void 放在主窗口中间_主窗口在副屏()
+    {
+        var second = new PixelRect(1920, 40, 1920, 1032);
+        var owner = new PixelRect(2000, 140, 1280, 720);
+
+        Assert.Equal(new PixelRect(2420, 150, 440, 700), WindowLayout.CenterOver(440, 700, owner, second));
+    }
+
+    [Fact]
+    public void 放在主窗口中间_主窗口有一部分在屏幕外_留在工作区里()
+    {
+        var owner = new PixelRect(-1000, -400, 1280, 720);
+
+        Assert.Equal(new PixelRect(0, 0, 440, 700), WindowLayout.CenterOver(440, 700, owner, Fhd));
+    }
+
+    [Fact]
+    public void 放在主窗口中间_比工作区高_缩到工作区高度()
+    {
+        var owner = new PixelRect(300, 100, 1280, 720);
+
+        var rect = WindowLayout.CenterOver(440, 2000, owner, Fhd);
+
+        Assert.Equal(0, rect.Y);
+        Assert.Equal(Fhd.Height, rect.Height);
+    }
+
     [Theory]
     [InlineData(1100, 1.25, 1375)]
     [InlineData(620, 1.75, 1085)]

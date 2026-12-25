@@ -2,7 +2,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
+using Xiyin.Controls;
 using Xiyin.Core.Community;
 using Xiyin.Themes;
 
@@ -10,10 +10,7 @@ namespace Xiyin.Features.AccountInfo;
 
 public sealed partial class AccountInfoPage : Page
 {
-
     private int _viewIndex;
-    private int _towerKind;
-    private int _briefingKind;
 
     public AccountInfoViewModel ViewModel { get; } = App.Services.GetRequiredService<AccountInfoViewModel>();
 
@@ -26,17 +23,13 @@ public sealed partial class AccountInfoPage : Page
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.NoticeRaised += (_, notice) => Toast.Show(notice);
 
-        AddPressFeedback(RefreshButton);
-        AddPressFeedback(SignButton);
-        AddPressFeedback(TowerRefreshButton);
-        AddPressFeedback(BriefingRefreshButton);
+        MotionHelper.AddPressFeedback(RefreshButton);
+        MotionHelper.AddPressFeedback(SignButton);
+        MotionHelper.AddPressFeedback(TowerRefreshButton);
+        MotionHelper.AddPressFeedback(BriefingRefreshButton);
     }
 
     public double Dim(bool enabled) => Dimming.Unless(enabled);
-
-    public Visibility Any(IReadOnlyList<OverviewTile> tiles) => tiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-    public Visibility Not(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -67,7 +60,7 @@ public sealed partial class AccountInfoPage : Page
 
     // ===== 动效 =====
 
-    // 当前视图的内容依次进场；概览先大数字后卡片
+    // 当前视图进场
     private void PlayEnter()
     {
         if (ContentPanel.Visibility != Visibility.Visible)
@@ -77,8 +70,7 @@ public sealed partial class AccountInfoPage : Page
 
         if (ViewModel.IsOverview)
         {
-            MotionHelper.PlayCardEnter(OverviewHero, TimeSpan.Zero);
-            MotionHelper.PlayCardEnter(OverviewCard, Motion.CardStagger);
+            OverviewPane.PlayEnter();
             return;
         }
 
@@ -87,13 +79,13 @@ public sealed partial class AccountInfoPage : Page
 
     private UIElement CurrentView() => _viewIndex switch
     {
-        1 => SignView,
-        2 => TowerView,
-        3 => BriefingView,
-        _ => OverviewView,
+        1 => SignPane,
+        2 => TowerPane,
+        3 => BriefingPane,
+        _ => OverviewPane,
     };
 
-    // 切换视图、种类时，内容从切换方向滑入
+    // 切换视图时，内容从切换方向滑入
     private void ViewBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         var index = sender.SelectedItem == SignItem ? 1
@@ -106,56 +98,12 @@ public sealed partial class AccountInfoPage : Page
         MotionHelper.PlaySlideIn(CurrentView(), direction);
     }
 
-    private void TowerKindBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
-    {
-        var kind = sender.SelectedItem == MatrixItem ? 1 : sender.SelectedItem == SlashItem ? 2 : 0;
-        var direction = kind - _towerKind;
-        _towerKind = kind;
-        ViewModel.Tower.KindIndex = kind;
-        MotionHelper.PlaySlideIn(TowerContent, direction);
-    }
-
-    private void PeriodBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        ViewModel.Tower.SelectPeriod(PeriodBox.SelectedIndex);
-
-    private void BriefingKindBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
-    {
-        var kind = sender.SelectedItem == MonthItem ? 1 : sender.SelectedItem == VersionItem ? 2 : 0;
-        var direction = kind - _briefingKind;
-        _briefingKind = kind;
-        ViewModel.Briefing.KindIndex = kind;
-        MotionHelper.PlaySlideIn(BriefingContent, direction);
-    }
-
-    private void BriefingPeriodBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        ViewModel.Briefing.SelectPeriod(BriefingPeriodBox.SelectedIndex);
-
     private void AccountBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         ViewModel.SelectAccount(AccountBox.SelectedIndex);
 
-    private void Login_Click(object sender, RoutedEventArgs e) => LoginWindow.Open(ActualTheme);
+    private void Login_Click(object sender, RoutedEventArgs e) => LoginWindow.Open(ActualTheme, XamlRoot);
 
     private void Retry_Click(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync(autoRefresh: true);
-
-    private void SignRetry_Click(object sender, RoutedEventArgs e) => ViewModel.RetrySign();
-
-    private void PreviousMonth_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.Sign.PreviousMonth();
-        MotionHelper.PlaySlideIn(MonthItemsPanel, -1);
-    }
-
-    private void NextMonth_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.Sign.NextMonth();
-        MotionHelper.PlaySlideIn(MonthItemsPanel, 1);
-    }
-
-    private void ThisMonth_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.Sign.ThisMonth();
-        MotionHelper.PlaySlideIn(MonthItemsPanel, 1);
-    }
 
     private void AutoSignItem_Click(object sender, RoutedEventArgs e) => _ = ViewModel.SetAutoSignAsync(!ViewModel.AutoSignChecked);
 
@@ -183,7 +131,7 @@ public sealed partial class AccountInfoPage : Page
         });
         panel.Children.Add(choices);
 
-        if (await CreateDialog("管理账号", panel, "保存").ShowAsync() == ContentDialogResult.Primary)
+        if (await Dialogs.ShowAsync(Dialogs.Create("管理账号", panel, "保存"), this, "账号信息") == ContentDialogResult.Primary)
         {
             await ViewModel.SetMainAsync(choices.SelectedIndex);
         }
@@ -203,36 +151,12 @@ public sealed partial class AccountInfoPage : Page
         panel.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(deleteRecords);
 
-        var dialog = CreateDialog("退出此账号", panel, "退出账号");
+        var dialog = Dialogs.Create("退出此账号", panel, "退出账号");
         dialog.DefaultButton = ContentDialogButton.Close;
 
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await Dialogs.ShowAsync(dialog, this, "账号信息") == ContentDialogResult.Primary)
         {
             await ViewModel.SignOutAsync(deleteRecords.IsChecked == true);
         }
-    }
-
-    private ContentDialog CreateDialog(string title, object content, string primaryText) => new()
-    {
-        XamlRoot = XamlRoot,
-        RequestedTheme = ActualTheme,
-        Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
-        Title = title,
-        Content = content,
-        PrimaryButtonText = primaryText,
-        CloseButtonText = "取消",
-        DefaultButton = ContentDialogButton.Primary,
-    };
-
-    private static void AddPressFeedback(Button button)
-    {
-        button.AddHandler(PointerPressedEvent,
-            new PointerEventHandler((_, _) => MotionHelper.AnimateScale(button, Motion.ButtonPressScale, Motion.Press)),
-            handledEventsToo: true);
-        button.AddHandler(PointerReleasedEvent,
-            new PointerEventHandler((_, _) => MotionHelper.AnimateScale(button, 1f, Motion.Press)),
-            handledEventsToo: true);
-        button.PointerExited += (_, _) => MotionHelper.AnimateScale(button, 1f, Motion.Press);
-        button.PointerCaptureLost += (_, _) => MotionHelper.AnimateScale(button, 1f, Motion.Press);
     }
 }

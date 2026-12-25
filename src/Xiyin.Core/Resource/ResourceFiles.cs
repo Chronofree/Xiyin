@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.Resource;
 
@@ -45,9 +46,9 @@ public static class ResourceFileList
     internal static ResourceFile? ParseFile(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object
-            || StringOf(element, "dest") is not { } dest
+            || element.ReadNonEmpty("dest") is not { } dest
             || !ResourcePaths.IsSafeRelative(dest)
-            || StringOf(element, "md5") is not { } md5
+            || element.ReadNonEmpty("md5") is not { } md5
             || !element.TryGetProperty("size", out var sizeValue)
             || !sizeValue.TryGetInt64(out var size)
             || size < 0)
@@ -75,7 +76,7 @@ public static class ResourceFileList
                 || !startValue.TryGetInt64(out var start)
                 || !item.TryGetProperty("end", out var endValue)
                 || !endValue.TryGetInt64(out var end)
-                || StringOf(item, "md5") is not { } md5
+                || item.ReadNonEmpty("md5") is not { } md5
                 || start != expected
                 || end < start)
             {
@@ -88,13 +89,6 @@ public static class ResourceFileList
 
         return expected == size ? chunks : [];
     }
-
-    private static string? StringOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value)
-        && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 } text
-            ? text
-            : null;
 }
 
 public static class ResourcePaths

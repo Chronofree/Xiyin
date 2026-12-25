@@ -34,6 +34,31 @@ public sealed class DownloadDirectoryTests : IDisposable
     }
 
     [Fact]
+    public void 只删临时目录里的文件夹()
+    {
+        var saved = Path.Combine(_game, "Client", "Saved");
+        Directory.CreateDirectory(saved);
+        Directory.CreateDirectory(DownloadDirectory.ForVersion(_game, "3.9.0"));
+
+        Assert.False(DownloadDirectory.Remove(saved));
+        Assert.False(DownloadDirectory.Remove(_game));
+        Assert.True(Directory.Exists(saved));
+
+        Assert.True(DownloadDirectory.Remove(DownloadDirectory.ForVersion(_game, "3.9.0")));
+        Assert.False(Directory.Exists(DownloadDirectory.Root(_game)));
+    }
+
+    [Theory]
+    [InlineData("3.9.0", "3.9.0", true)]
+    [InlineData("3.9.0", "", true)]
+    [InlineData("", "3.9.0", true)]
+    [InlineData("3.9.0", "3.9", false)]
+    public void 文件夹是否重叠(string a, string b, bool expected)
+    {
+        Assert.Equal(expected, DownloadDirectory.Overlaps(DownloadDirectory.ForVersion(_game, a), DownloadDirectory.ForVersion(_game, b)));
+    }
+
+    [Fact]
     public void 全部删除_没有临时目录时不报错()
     {
         DownloadDirectory.RemoveAll(_game);

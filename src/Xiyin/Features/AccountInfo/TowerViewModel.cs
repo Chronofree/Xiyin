@@ -33,12 +33,23 @@ public sealed partial class TowerViewModel(
     [NotifyPropertyChangedFor(nameof(IsAdversity), nameof(IsMatrix), nameof(IsSlash))]
     public partial int KindIndex { get; set; }
 
-    partial void OnKindIndexChanged(int value)
+    // 切换种类：新内容已经显示时返回 true，页面这时再播放动画
+    public async Task<bool> SetKindAsync(int index)
     {
-        if (_account is not null)
+        if (index == KindIndex)
         {
-            _ = LoadPeriodsAsync(++_version, keepEndAt: null);
+            return false;
         }
+
+        KindIndex = index;
+        if (_account is null)
+        {
+            return false;
+        }
+
+        var version = ++_version;
+        await LoadPeriodsAsync(version, keepEndAt: null);
+        return version == _version;
     }
 
     [ObservableProperty]

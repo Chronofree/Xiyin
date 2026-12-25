@@ -21,9 +21,15 @@ public sealed partial class BriefingViewModel(
     private string? _error;
     private int _version;
 
+    // 四种资源的图标每期都一样，读过一次就重复使用
+    private readonly Dictionary<string, BitmapImage> _icons = [];
+
     public event EventHandler<Notice>? NoticeRaised;
 
     public event EventHandler? LoginExpired;
+
+    // 换好一期的内容之后触发，页面这时播放动画
+    public event EventHandler? RecordShown;
 
     private BriefingKind Kind => BriefingKinds.All[Math.Clamp(KindIndex, 0, BriefingKinds.All.Count - 1)];
 
@@ -269,22 +275,32 @@ public sealed partial class BriefingViewModel(
         Caption = BriefingText.Caption(record, time.GetUtcNow(), time.LocalTimeZone);
 
         var data = BriefingParser.Read(record.Json);
-        var items = new List<BriefingResourceItem>();
+        var shown = new List<(BriefingResourceInfo Info, BriefingResource Resource)>();
         foreach (var info in BriefingResources.All)
         {
             if (data?.Resources.FirstOrDefault(r => r.Type == info.Type) is { } resource)
             {
-                items.Add(new BriefingResourceItem(info, resource));
+                shown.Add((info, resource));
             }
         }
 
-        Resources = items;
-        foreach (var item in items)
+        // 资源种类没变时沿用原来的卡片，只换里面的内容
+        if (!shown.Select(s => s.Info.Type).SequenceEqual(Resources.Select(r => r.Type)))
         {
-            _ = LoadIconAsync(item);
+            Resources = shown.Select(s => new BriefingResourceItem(s.Info)).ToList();
+            foreach (var item in Resources)
+            {
+                _ = LoadIconAsync(item);
+            }
+        }
+
+        for (var i = 0; i < shown.Count; i++)
+        {
+            Resources[i].Show(shown[i].Resource);
         }
 
         UpdateState();
+        RecordShown?.Invoke(this, EventArgs.Empty);
     }
 
     private void UpdateState()
@@ -300,6 +316,12 @@ public sealed partial class BriefingViewModel(
     // 图标下载失败时显示简短名称
     private async Task LoadIconAsync(IIconItem item)
     {
+        if (_icons.TryGetValue(item.IconUrl, out var loaded))
+        {
+            item.Icon = loaded;
+            return;
+        }
+
         var path = await images.GetAsync(item.IconUrl);
         if (path is null)
         {
@@ -308,7 +330,10 @@ public sealed partial class BriefingViewModel(
 
         try
         {
-            item.Icon = new BitmapImage { DecodePixelWidth = IconDecodeWidth, UriSource = new Uri(path) };
+            var icon = new BitmapImage { DecodePixelWidth = IconDecodeWidth, UriSource = new Uri(path) };
+            icon.ImageFailed += (_, _) => _icons.Remove(item.IconUrl);
+            _icons[item.IconUrl] = icon;
+            item.Icon = icon;
         }
         catch (Exception)
         {

@@ -78,7 +78,7 @@ public sealed class PlayTimeService(
 
         if (watcher.Current is { } current)
         {
-            var record = ToRecord(current, finished: false) with { EndedAt = now };
+            var record = PlaySessionMatcher.Identify(sessions, ToRecord(current, finished: false) with { EndedAt = now });
             sessions.RemoveAll(s => s.ProcessId == record.ProcessId && s.StartedAt == record.StartedAt);
             sessions.Add(record);
             live = record;
@@ -108,7 +108,7 @@ public sealed class PlayTimeService(
 
     private static void MergeSeen(List<PlaySession> sessions, PlaySession seen)
     {
-        var index = sessions.FindIndex(s => s.ProcessId == seen.ProcessId && s.StartedAt == seen.StartedAt);
+        var index = PlaySessionMatcher.IndexOf(sessions, seen);
         if (index < 0)
         {
             sessions.Add(seen);
@@ -158,7 +158,7 @@ public sealed class PlayTimeService(
         {
             lock (_lock)
             {
-                store.Save(ToRecord(session, finished));
+                store.Save(PlaySessionMatcher.Identify([.. store.GetAll()], ToRecord(session, finished)));
             }
         }
         catch (Exception e)

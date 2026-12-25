@@ -17,6 +17,15 @@ public sealed record ChartData(
     ChartScale Scale,
     TimeSpan? Average);
 
+// 月视图里时间轴显示的那一周；Day 是点选的那天，没点过为空
+public sealed record ChartSelection(DateOnly Week, DateOnly? Day, DateOnly Today)
+{
+    public bool Contains(DateOnly day) => PlayTimeChart.WeekStart(day) == Week;
+
+    // 还没到的周不能打开
+    public bool CanOpen(DateOnly day) => PlayTimeChart.WeekStart(day) <= Today;
+}
+
 public static class PlayTimeChart
 {
     private static readonly double[] Steps = [1, 2, 4, 6, 12];
@@ -34,6 +43,10 @@ public static class PlayTimeChart
         var first = new DateOnly(anchor.Year, anchor.Month, 1);
         return (first, first.AddMonths(1).AddDays(-1));
     }
+
+    // 是否正显示今天：月视图下时间轴也要停在今天那一周
+    public static bool IsCurrent(ChartPeriod period, DateOnly anchor, DateOnly today) =>
+        RangeOf(period, anchor) == RangeOf(period, today) && WeekStart(anchor) == WeekStart(today);
 
     public static DateOnly Move(ChartPeriod period, DateOnly anchor, int step) =>
         period == ChartPeriod.Week ? anchor.AddDays(7 * step) : anchor.AddMonths(step);

@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.Resource;
 
@@ -145,9 +146,9 @@ public static class LauncherIndexParser
     private static ResourcePack? ParsePack(string name, JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object
-            || StringOf(element, "version") is not { } version
-            || StringOf(element, "indexFile") is not { } indexFile
-            || StringOf(element, "baseUrl") is not { } baseUrl)
+            || element.ReadNonEmpty("version") is not { } version
+            || element.ReadNonEmpty("indexFile") is not { } indexFile
+            || element.ReadNonEmpty("baseUrl") is not { } baseUrl)
         {
             return null;
         }
@@ -168,34 +169,34 @@ public static class LauncherIndexParser
             name,
             version,
             indexFile,
-            StringOf(element, "indexFileMd5"),
+            element.ReadNonEmpty("indexFileMd5"),
             baseUrl,
-            LongOf(element, "size") ?? 0,
-            LongOf(element, "unCompressSize") ?? 0,
+            element.ReadLong("size") ?? 0,
+            element.ReadLong("unCompressSize") ?? 0,
             patches);
     }
 
     private static ResourcePatch? ParsePatch(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object
-            || StringOf(element, "version") is not { } version
-            || StringOf(element, "indexFile") is not { } indexFile
-            || StringOf(element, "baseUrl") is not { } baseUrl)
+            || element.ReadNonEmpty("version") is not { } version
+            || element.ReadNonEmpty("indexFile") is not { } indexFile
+            || element.ReadNonEmpty("baseUrl") is not { } baseUrl)
         {
             return null;
         }
 
         long? maxFile = element.TryGetProperty("ext", out var ext) && ext.ValueKind == JsonValueKind.Object
-            ? LongOf(ext, "maxFileSize")
+            ? ext.ReadLong("maxFileSize")
             : null;
 
         return new ResourcePatch(
             version,
             indexFile,
-            StringOf(element, "indexFileMd5"),
+            element.ReadNonEmpty("indexFileMd5"),
             baseUrl,
-            LongOf(element, "size") ?? 0,
-            LongOf(element, "unCompressSize") ?? 0,
+            element.ReadLong("size") ?? 0,
+            element.ReadLong("unCompressSize") ?? 0,
             maxFile);
     }
 
@@ -208,7 +209,7 @@ public static class LauncherIndexParser
             foreach (var item in list.EnumerateArray())
             {
                 if (item.ValueKind == JsonValueKind.Object
-                    && StringOf(item, "url") is { } url
+                    && item.ReadNonEmpty("url") is { } url
                     && Uri.TryCreate(url, UriKind.Absolute, out var uri)
                     && uri.Scheme == Uri.UriSchemeHttps)
                 {
@@ -253,7 +254,7 @@ public static class LauncherIndexParser
             {
                 if (experiment.TryGetProperty(section, out var part)
                     && part.ValueKind == JsonValueKind.Object
-                    && StringOf(part, key) is { } text)
+                    && part.ReadNonEmpty(key) is { } text)
                 {
                     result.AddRange(text.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                 }
@@ -262,18 +263,4 @@ public static class LauncherIndexParser
 
         return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
-
-    private static string? StringOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value)
-        && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 } text
-            ? text
-            : null;
-
-    private static long? LongOf(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value)
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetInt64(out var number)
-            ? number
-            : null;
 }

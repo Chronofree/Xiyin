@@ -15,8 +15,6 @@ public sealed record PatchManifest(
     IReadOnlyList<PatchGroup> Groups,
     IReadOnlyList<string> MinimalExcludes)
 {
-    public IEnumerable<PatchFile> DiffFiles => Files.Where(f => Groups.Any(g => g.Diff == f.File.Dest));
-
     // 不属于任何一组的文件，下载后直接放进游戏目录
     public IEnumerable<PatchFile> WholeFiles => Files.Where(f => Groups.All(g => g.Diff != f.File.Dest));
 

@@ -33,11 +33,6 @@
         <!-- 上边距 40：第一个分组标题自带 16，合起来和没有工具栏的页面一样从 56 开始 -->
         <StackPanel x:Name="SettingsPanel" Padding="36,40,36,24" Spacing="8">
 
-            <InfoBar IsOpen="{x:Bind ViewModel.IsMessageOpen, Mode=TwoWay}"
-                     Severity="{x:Bind ViewModel.MessageSeverity, Mode=OneWay}"
-                     Title="{x:Bind ViewModel.MessageTitle, Mode=OneWay}"
-                     Message="{x:Bind ViewModel.MessageText, Mode=OneWay}" />
-
             <TextBlock Text="外观" Style="{StaticResource SectionHeaderStyle}" />
 
             <!-- 主题 -->
@@ -284,6 +279,14 @@
                             Command="{x:Bind ViewModel.ChangeGameDirectoryCommand}" />
                 </Grid>
             </Border>
+            <!-- 选错文件夹时出现，紧跟在这一项下面 -->
+            <InfoBar IsOpen="True"
+                     controls:Reveal.IsOpen="{x:Bind ViewModel.IsDirectoryRejected, Mode=OneWay}"
+                     Visibility="Collapsed"
+                     Severity="Error"
+                     Title="所选文件夹不是鸣潮的安装目录"
+                     Message="{x:Bind ViewModel.DirectoryRejectedText}"
+                     Closing="DirectoryRejected_Closing" />
 
             <!-- 资源包体 -->
             <Border Style="{StaticResource CardStyle}">
@@ -345,7 +348,7 @@
                         <TextBlock Text="{x:Bind ViewModel.ProgramDescription, Mode=OneWay}" Style="{StaticResource CardCaptionStyle}"
                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                    ToolTipService.ToolTip="{x:Bind ViewModel.ProgramToolTip, Mode=OneWay}" />
-                        <TextBlock Text="使用第三方程序启动可能违反游戏规则，风险自负"
+                        <TextBlock Text="使用第三方程序启动可能违反游戏规则，相关风险由使用者自行承担"
                                    Style="{StaticResource CardCaptionStyle}"
                                    Visibility="{x:Bind ViewModel.IsCustomProgram, Mode=OneWay}" />
                     </StackPanel>
@@ -394,10 +397,30 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="自动检查更新" VerticalAlignment="Center" />
+                    <StackPanel>
+                        <TextBlock Text="自动检查更新" />
+                        <TextBlock Text="每天首次打开时检查是否有新版本" Style="{StaticResource CardCaptionStyle}" />
+                    </StackPanel>
                     <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
                                   OnContent="开" OffContent="关"
                                   IsOn="{x:Bind ViewModel.AutoCheckUpdate, Mode=TwoWay}" />
+                </Grid>
+            </Border>
+
+            <!-- 自动清理缓存 -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="自动清理缓存" />
+                        <TextBlock Text="定期清理超过 30 天未使用的图片与壁纸" Style="{StaticResource CardCaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                  OnContent="开" OffContent="关"
+                                  IsOn="{x:Bind ViewModel.AutoCleanCache, Mode=TwoWay}" />
                 </Grid>
             </Border>
 
@@ -416,22 +439,6 @@
                     </StackPanel>
                     <Button Grid.Column="1" Content="打开" VerticalAlignment="Center"
                             Command="{x:Bind ViewModel.OpenDataDirectoryCommand}" />
-                </Grid>
-            </Border>
-
-            <!-- 缓存 -->
-            <Border Style="{StaticResource CardStyle}">
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="缓存" />
-                        <TextBlock Text="{x:Bind ViewModel.CacheDescription, Mode=OneWay}" Style="{StaticResource CardCaptionStyle}" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Content="清除" VerticalAlignment="Center"
-                            Command="{x:Bind ViewModel.ClearCacheCommand}" />
                 </Grid>
             </Border>
         </StackPanel>

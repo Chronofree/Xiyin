@@ -27,4 +27,8 @@ jobs:
         run: dotnet build -c Release -p:Platform=x64 -warnaserror
 
       - name: 测试
-        run: dotnet test -c Release -p:Platform=x64
+        run: dotnet test -c Release -p:Platform=x64 --no-build
+
+      # 裁剪警告（IL 开头）要到发布时才能查全
+      - name: 发布检查（有警告就失败）
+        run: dotnet publish src\Xiyin\Xiyin.csproj -c Release -p:Platform=x64 -p:PublishProfile=win-x64 -p:PublishReadyToRun=false -warnaserror

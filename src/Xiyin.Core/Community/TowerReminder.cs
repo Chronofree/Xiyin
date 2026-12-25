@@ -40,7 +40,7 @@ public static class TowerReminder
     public static Notice Notice(IReadOnlyList<TowerReminderItem> items, string roleName, DateTimeOffset now)
     {
         var parts = items.Select(i => $"{TowerKinds.Name(i.Kind)} {i.Progress}（{CommunityOverview.Remaining(i.EndAt, now)}）");
-        return new Notice(NoticeKind.Warning, "深塔快结束了", $"{roleName}：{string.Join("、", parts)}。点击查看。");
+        return new Notice(NoticeKind.Warning, "深塔即将结束", $"{roleName}：{string.Join("、", parts)}。点击查看。");
     }
 
     private static void Add(List<TowerReminderItem> list, TowerKind kind, DailyItem? item, DateTimeOffset now)

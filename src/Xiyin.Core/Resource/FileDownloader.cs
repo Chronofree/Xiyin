@@ -1,17 +1,19 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Xiyin.Core.Net;
 
 namespace Xiyin.Core.Resource;
 
-// 下载单个文件：先写到“文件名.xydl”，核对通过后改名；大文件按块断点续传
+// 下载单个文件：先写到“文件名.xydl”，核对通过后改名；暂停后从断开的位置接着下
 public sealed class FileDownloader
 {
     public const int MaxAttempts = 3;
     public const int DefaultParallelism = 4;
     public const string PartSuffix = ".xydl";
+
+    // 要下载的超过这么多才先测速
+    public const long DefaultProbeThreshold = 256 * 1024 * 1024;
 
     private const int BufferSize = 256 * 1024;
 
@@ -22,18 +24,26 @@ public sealed class FileDownloader
     private readonly TimeSpan _stallTimeout;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly DownloadThrottle? _throttle;
+    private readonly long _probeThreshold;
+    private readonly CdnProbe _probe;
 
     public FileDownloader(
         HttpClient http,
         TimeSpan? stallTimeout = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        DownloadThrottle? throttle = null)
+        DownloadThrottle? throttle = null,
+        long probeThreshold = DefaultProbeThreshold)
     {
         _http = http;
         _stallTimeout = stallTimeout ?? TimeSpan.FromSeconds(15);
         _delay = delay ?? ((span, token) => Task.Delay(span, token));
         _throttle = throttle;
+        _probeThreshold = probeThreshold;
+        _probe = new CdnProbe(http);
     }
+
+    // 限速时不测速，也不按速度换节点
+    private bool IsThrottled => _throttle is { Limit: > 0 };
 
     // 下载专用：不自动解压，不限总时长（由“15 秒没有数据”判断卡住）
     public static HttpClient CreateHttpClient() => new(new SocketsHttpHandler
@@ -47,7 +57,7 @@ public sealed class FileDownloader
         Timeout = Timeout.InfiniteTimeSpan,
     };
 
-    public Task DownloadAllAsync(
+    public async Task DownloadAllAsync(
         IReadOnlyList<ResourceFile> files,
         string baseUrl,
         CdnPool cdns,
@@ -57,12 +67,29 @@ public sealed class FileDownloader
         int parallelism = DefaultParallelism,
         DownloadResume? resume = null)
     {
+        await RankAsync(files, baseUrl, cdns, targetRoot, cancellationToken);
         var shared = resume ?? new DownloadResume();
-        return Parallel.ForEachAsync(
+        await Parallel.ForEachAsync(
             files,
             new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = cancellationToken },
             async (file, token) => await DownloadAsync(
                 file, baseUrl, cdns, ResourcePaths.Resolve(targetRoot, file.Dest), progress, token, shared));
+    }
+
+    // 每个任务第一次下载较多内容前测一次速，用其中最大的文件
+    private async Task RankAsync(
+        IReadOnlyList<ResourceFile> files, string baseUrl, CdnPool cdns, string targetRoot, CancellationToken cancellationToken)
+    {
+        if (!cdns.NeedsRanking || IsThrottled)
+        {
+            return;
+        }
+
+        var missing = files.Where(f => !IsComplete(f, ResourcePaths.Resolve(targetRoot, f.Dest))).ToList();
+        if (missing.MaxBy(f => f.Size) is { Size: > 0 } sample && missing.Sum(f => f.Size) >= _probeThreshold)
+        {
+            cdns.Rank(await _probe.MeasureAsync(cdns.All, baseUrl, sample, cancellationToken));
+        }
     }
 
     // 未完成的分块文件的总大小，续传前要核对这么多
@@ -77,6 +104,7 @@ public sealed class FileDownloader
             .Sum(f => f.Size);
 
     // 续传前核对已下载的部分：完整的文件按大小算，未完成的分块文件逐块核对；返回已有的字节数，核对进度记在 progress
+    // 暂停时没下完的那一块先按记下的位置算，下完整块时再核对
     public async Task<long> InspectAsync(
         IReadOnlyList<ResourceFile> files,
         string targetRoot,
@@ -103,8 +131,15 @@ public sealed class FileDownloader
                 }
 
                 var partPath = target + PartSuffix;
-                if (file.Chunks.Count == 0 || !File.Exists(partPath) || !resume.BeginInspect(target))
+                if (!File.Exists(partPath) || !resume.BeginInspect(target))
                 {
+                    return;
+                }
+
+                var position = DownloadPosition.Read(partPath);
+                if (file.Chunks.Count == 0)
+                {
+                    CountPartial(0, file.Size);
                     return;
                 }
 
@@ -112,6 +147,12 @@ public sealed class FileDownloader
                 for (var i = 0; i < file.Chunks.Count; i++)
                 {
                     var chunk = file.Chunks[i];
+                    if (CountPartial(i, chunk.Length))
+                    {
+                        progress.AddExisting(chunk.Length);
+                        continue;
+                    }
+
                     var intact = chunk.End < stream.Length
                         && await FileHash.Md5Async(stream, chunk.Start, chunk.Length, token) == chunk.Md5;
                     progress.AddExisting(chunk.Length);
@@ -119,6 +160,19 @@ public sealed class FileDownloader
                     {
                         Interlocked.Add(ref existing, chunk.Length);
                     }
+                }
+
+                bool CountPartial(int block, long length)
+                {
+                    var bytes = DownloadPosition.BytesOf(position, block, length);
+                    if (bytes == 0)
+                    {
+                        return false;
+                    }
+
+                    resume.CountPartial(target);
+                    Interlocked.Add(ref existing, bytes);
+                    return true;
                 }
             });
         return existing;
@@ -147,26 +201,24 @@ public sealed class FileDownloader
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+        var job = new DownloadJob(file, baseUrl, cdns, targetPath, progress, resume);
         for (var attempt = 1; ; attempt++)
         {
-            var cdn = cdns.Current;
-            var url = ResourceUrls.Build(cdn, baseUrl, file.Dest);
             try
             {
                 if (file.Chunks.Count > 0)
                 {
-                    await DownloadChunkedAsync(file, url, targetPath, progress, resume, cancellationToken);
+                    await DownloadChunkedAsync(job, cancellationToken);
                 }
                 else
                 {
-                    await DownloadWholeAsync(file, url, targetPath, progress, cancellationToken);
+                    await DownloadWholeAsync(job, cancellationToken);
                 }
 
                 return;
             }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested && ResourceErrors.IsRetryable(e))
             {
-                cdns.ReportFailure(cdn);
                 if (attempt >= MaxAttempts)
                 {
                     throw new ResourceTaskException(ResourceErrors.Classify(e), file.Dest, e);
@@ -177,51 +229,35 @@ public sealed class FileDownloader
         }
     }
 
-    private async Task DownloadWholeAsync(
-        ResourceFile file, string url, string targetPath, TransferProgress progress, CancellationToken cancellationToken)
+    private async Task DownloadWholeAsync(DownloadJob job, CancellationToken cancellationToken)
     {
-        var partPath = targetPath + PartSuffix;
-        var counted = new StrongBox<long>();
+        var file = job.File;
+        var resumed = DownloadPosition.BytesOf(DownloadPosition.Read(job.PartPath), 0, file.Size);
         try
         {
-            using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-            await using (var output = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, BufferSize, true))
-            await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
+            await using (var output = new FileStream(
+                job.PartPath, resumed > 0 ? FileMode.Open : FileMode.Create, FileAccess.ReadWrite, FileShare.None, BufferSize, true))
             {
-                await CopyAsync(input, output, md5, long.MaxValue, counted, progress, cancellationToken);
+                await DownloadBlockAsync(job, new Block(0, 0, file.Size, file.Md5, IsWhole: true), resumed, output, cancellationToken);
             }
 
-            if (counted.Value != file.Size || Convert.ToHexStringLower(md5.GetHashAndReset()) != file.Md5)
-            {
-                throw new ResourceVerifyException($"文件核对不通过：{file.Dest}");
-            }
-
-            File.Move(partPath, targetPath, overwrite: true);
+            File.Move(job.PartPath, job.TargetPath, overwrite: true);
         }
-        catch
+        catch when (!cancellationToken.IsCancellationRequested)
         {
-            progress.AddDownloaded(-counted.Value);
-            TryDelete(partPath);
+            SafeFile.TryDelete(job.PartPath);
             throw;
         }
     }
 
     // 已计入的块直接跳过；同一个文件只在第一次进入时核对已有的块，重试时不再核对
-    private async Task DownloadChunkedAsync(
-        ResourceFile file,
-        string url,
-        string targetPath,
-        TransferProgress progress,
-        DownloadResume resume,
-        CancellationToken cancellationToken)
+    private async Task DownloadChunkedAsync(DownloadJob job, CancellationToken cancellationToken)
     {
-        var partPath = targetPath + PartSuffix;
-        var checkExisting = resume.BeginInspect(targetPath) && File.Exists(partPath);
+        var file = job.File;
+        var checkExisting = job.Resume.BeginInspect(job.TargetPath) && File.Exists(job.PartPath);
+        var position = DownloadPosition.Read(job.PartPath);
 
-        await using (var output = new FileStream(partPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, BufferSize, true))
+        await using (var output = new FileStream(job.PartPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, BufferSize, true))
         {
             if (output.Length != file.Size)
             {
@@ -231,74 +267,126 @@ public sealed class FileDownloader
             for (var i = 0; i < file.Chunks.Count; i++)
             {
                 var chunk = file.Chunks[i];
-                if (resume.IsChunkCounted(targetPath, i))
+                if (job.Resume.IsChunkCounted(job.TargetPath, i))
                 {
                     continue;
                 }
 
-                if (checkExisting && await FileHash.Md5Async(output, chunk.Start, chunk.Length, cancellationToken) == chunk.Md5)
+                var resumed = DownloadPosition.BytesOf(position, i, chunk.Length);
+                if (resumed == 0
+                    && checkExisting
+                    && await FileHash.Md5Async(output, chunk.Start, chunk.Length, cancellationToken) == chunk.Md5)
                 {
-                    resume.TryCountChunk(targetPath, i);
-                    progress.AddExisting(chunk.Length);
+                    job.Resume.TryCountChunk(job.TargetPath, i);
+                    job.Progress.AddExisting(chunk.Length);
                     continue;
                 }
 
-                await DownloadChunkAsync(chunk, url, output, progress, cancellationToken);
-                resume.TryCountChunk(targetPath, i);
+                await DownloadBlockAsync(
+                    job, new Block(i, chunk.Start, chunk.Length, chunk.Md5, IsWhole: false), resumed, output, cancellationToken);
+                job.Resume.TryCountChunk(job.TargetPath, i);
             }
         }
 
-        File.Move(partPath, targetPath, overwrite: true);
+        File.Move(job.PartPath, job.TargetPath, overwrite: true);
     }
 
-    private async Task DownloadChunkAsync(
-        FileChunk chunk, string url, FileStream output, TransferProgress progress, CancellationToken cancellationToken)
+    // 下载一块并核对；resumed 是上次暂停前已下载的字节数
+    // 暂停时保留已下载的部分和进度，出错时撤回并让后面的下载换节点
+    private async Task DownloadBlockAsync(
+        DownloadJob job, Block block, long resumed, FileStream output, CancellationToken cancellationToken)
     {
-        var counted = new StrongBox<long>();
+        var state = new TransferState { Counted = resumed };
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Range = new RangeHeaderValue(chunk.Start, chunk.End);
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            if (response.StatusCode != HttpStatusCode.PartialContent
-                || response.Content.Headers.ContentRange is not { From: { } from }
-                || from != chunk.Start)
-            {
-                throw new HttpRequestException($"服务器没有按范围返回：{chunk.Start}-{chunk.End}");
-            }
-
             using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-            output.Position = chunk.Start;
-            await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
+            if (resumed > 0)
             {
-                await CopyAsync(input, output, md5, chunk.Length, counted, progress, cancellationToken);
+                if (!job.Resume.IsPartialCounted(job.TargetPath))
+                {
+                    job.Progress.AddExisting(resumed);
+                }
+
+                await FileHash.AppendAsync(md5, output, block.Start, resumed, cancellationToken);
             }
 
-            if (counted.Value != chunk.Length || Convert.ToHexStringLower(md5.GetHashAndReset()) != chunk.Md5)
+            output.Position = block.Start + resumed;
+            await FetchAsync(job, block, output, md5, state, cancellationToken);
+            if (state.Counted != block.Length || Convert.ToHexStringLower(md5.GetHashAndReset()) != block.Md5)
             {
-                throw new ResourceVerifyException($"分块核对不通过：{chunk.Start}-{chunk.End}");
+                throw new ResourceVerifyException($"核对不通过：{job.File.Dest} {block.Start}-{block.End}");
+            }
+
+            if (resumed > 0)
+            {
+                DownloadPosition.Clear(job.PartPath);
             }
         }
-        catch
+        catch (Exception e)
         {
-            progress.AddDownloaded(-counted.Value);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                DownloadPosition.Save(job.PartPath, block.Index, state.Counted);
+                throw;
+            }
+
+            job.Progress.AddDownloaded(-state.Counted);
+            DownloadPosition.Clear(job.PartPath);
+            if (ResourceErrors.IsRetryable(e))
+            {
+                job.Cdns.ReportFailure(state.Cdn);
+            }
+
             throw;
         }
     }
 
-    // 边读边写边算 MD5，写入的字节数记在 counted；每次读超过卡住时限就放弃
-    private async Task CopyAsync(
+    // 下载这一块还缺的部分；中途换节点时从断开的位置接着下
+    private async Task FetchAsync(
+        DownloadJob job, Block block, Stream output, IncrementalHash md5, TransferState state, CancellationToken cancellationToken)
+    {
+        while (state.Counted < block.Length)
+        {
+            state.Cdn = job.Cdns.Current;
+            var from = block.Start + state.Counted;
+            var partial = !block.IsWhole || state.Counted > 0;
+            using var request = new HttpRequestMessage(HttpMethod.Get, ResourceUrls.Build(state.Cdn, job.BaseUrl, job.File.Dest));
+            if (partial)
+            {
+                request.Headers.Range = new RangeHeaderValue(from, block.End);
+            }
+
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            if (partial
+                && (response.StatusCode != HttpStatusCode.PartialContent
+                    || response.Content.Headers.ContentRange is not { From: { } actual }
+                    || actual != from))
+            {
+                throw new HttpRequestException($"服务器没有按范围返回：{from}-{block.End}");
+            }
+
+            await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+            if (!await CopyAsync(job, input, output, md5, block.Length, state, cancellationToken))
+            {
+                return;
+            }
+        }
+    }
+
+    // 边读边写边算 MD5，写入的字节数记在 state；每次读超过卡住时限就放弃
+    // 返回 true 表示还没下完、但这个节点太慢已被换掉
+    private async Task<bool> CopyAsync(
+        DownloadJob job,
         Stream input,
         Stream output,
         IncrementalHash md5,
-        long limit,
-        StrongBox<long> counted,
-        TransferProgress progress,
+        long length,
+        TransferState state,
         CancellationToken cancellationToken)
     {
         var buffer = new byte[BufferSize];
-        while (counted.Value < limit)
+        while (state.Counted < length)
         {
             int read;
             using (var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -306,7 +394,7 @@ public sealed class FileDownloader
                 stall.CancelAfter(_stallTimeout);
                 try
                 {
-                    read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - counted.Value)), stall.Token);
+                    read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, length - state.Counted)), stall.Token);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -326,25 +414,37 @@ public sealed class FileDownloader
 
             await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
             md5.AppendData(buffer, 0, read);
-            counted.Value += read;
-            progress.AddDownloaded(read);
+            state.Counted += read;
+            job.Progress.AddDownloaded(read);
+            if (!IsThrottled && job.Cdns.ReportBytes(state.Cdn, read) && state.Counted < length)
+            {
+                return true;
+            }
         }
+
+        return false;
     }
 
     private static bool IsComplete(ResourceFile file, string targetPath) =>
         File.Exists(targetPath) && new FileInfo(targetPath).Length == file.Size;
 
-    private static void TryDelete(string path)
+    private sealed record DownloadJob(
+        ResourceFile File, string BaseUrl, CdnPool Cdns, string TargetPath, TransferProgress Progress, DownloadResume Resume)
     {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        public string PartPath => TargetPath + PartSuffix;
+    }
+
+    // 文件里的一块；IsWhole：整个文件不分块，第一次请求不带范围
+    private sealed record Block(int Index, long Start, long Length, string Md5, bool IsWhole)
+    {
+        public long End => Start + Length - 1;
+    }
+
+    // 这一块已写入的字节数，和正在用的节点
+    private sealed class TransferState
+    {
+        public long Counted { get; set; }
+
+        public string Cdn { get; set; } = "";
     }
 }

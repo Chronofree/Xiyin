@@ -46,6 +46,7 @@ public sealed class RestorePlanTests
     [Theory]
     [InlineData(GameEventKind.LaunchBegan)]
     [InlineData(GameEventKind.Started)]
+    [InlineData(GameEventKind.Restarted)]
     [InlineData(GameEventKind.LaunchTimedOut)]
     public void 退出以外的事件_不恢复_保留待恢复(GameEventKind kind)
     {

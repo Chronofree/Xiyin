@@ -62,11 +62,10 @@ public sealed class PatchManifestParserTests
     }
 
     [Fact]
-    public void 补丁文件和整个替换的文件分开()
+    public void 整个替换的文件不含补丁文件()
     {
         var manifest = PatchManifestParser.Parse(Json)!;
 
-        Assert.Equal(2, manifest.DiffFiles.Count());
         Assert.Equal("Client/Content/UHD/pakchunk114-UHD-WindowsNoEditor.pak", manifest.WholeFiles.Single().File.Dest);
     }
 

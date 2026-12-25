@@ -248,6 +248,30 @@ public static class AppUpdateInstaller
             Rollback(appDirectory, old, done);
             throw new AppUpdateException(AppUpdateError.ApplyFailed, e);
         }
+
+        RemoveObsolete(appDirectory, stagingDirectory, old);
+    }
+
+    // 不再需要的旧文件移到 _old，随它一起删；新版本又带上的不动，移不走的跳过
+    private static void RemoveObsolete(string appDirectory, string stagingDirectory, string old)
+    {
+        foreach (var name in ObsoleteFiles.Names)
+        {
+            var target = Path.Combine(appDirectory, name);
+            if (!File.Exists(target) || File.Exists(Path.Combine(stagingDirectory, name)))
+            {
+                continue;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(old);
+                File.Move(target, Path.Combine(old, name));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     // 新版本启动后删掉 _old 和 _update；删不掉的下次再删

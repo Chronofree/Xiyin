@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Controls.DataBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+
+    <!-- 上面一条铺满宽度，按数值裁剪出圆角的长度 -->
+    <Grid>
+        <Border x:Name="Track" Background="{ThemeResource XiyinTextTertiaryBrush}" Opacity="0.2" />
+        <Border x:Name="Bar"
+                Background="{ThemeResource XiyinAccentBrush}"
+                Opacity="{x:Bind BarOpacity, Mode=OneWay}" />
+    </Grid>
+</UserControl>

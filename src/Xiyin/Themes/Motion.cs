@@ -21,12 +21,20 @@ public static class Motion
     public static readonly TimeSpan ThemeChange = Standard;  // 切换深浅主题：截图淡出
     public static readonly TimeSpan SegmentSlide = Fast;     // 分段选择：底块滑到新选项
     public static readonly TimeSpan SegmentFade = Fast;      // 分段选择：没有选项可滑时底块淡入淡出
+    public static readonly TimeSpan WeekBandSlide = Standard; // 时长页柱状图：周底色滑到另一周
+    public static readonly TimeSpan SelectionSlide = Standard; // 抽卡页：选中框滑到另一个卡池
+    public static readonly TimeSpan NumberRoll = Standard;    // 数字滚动到新值（RollingText）
+    public static readonly TimeSpan BarStretch = Slow;        // 条变到新长度（DataBar）
     public const float PageEnterOffset = 12f;     // 列表项、截图翻页的位移
     public const float ButtonPressScale = 0.97f;  // 普通按钮按下
 
     // 弹簧动画：周期越短越快，阻尼越小回弹越明显
     public static readonly TimeSpan SpringPeriod = TimeSpan.FromMilliseconds(55);
     public const float SpringDamping = 0.62f;       // 带一点回弹，用于弹一下的图标
+
+    // 会动的图标（MotionIcon）
+    public static readonly TimeSpan SpinTurn = TimeSpan.FromSeconds(1);  // 转一圈
+    public const float IconPopScale = 0.6f;         // 换图标时从这个大小弹到原大小
 
     // 页面里的卡片和数字：依次上浮淡入；翻页时内容从翻页方向滑入
     public const float CardEnterOffset = 16f;

@@ -59,6 +59,20 @@ public sealed class CommunityImageCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task 从缓存读时_更新使用时间()
+    {
+        var now = new DateTimeOffset(2026, 12, 25, 4, 0, 0, TimeSpan.Zero);
+        var cache = new CommunityImageCache(new HttpClient(_http), _root, TimeSpan.Zero, new ManualTimeProvider(now));
+        var path = await cache.GetAsync(Icon);
+        Assert.NotNull(path);
+        File.SetLastWriteTimeUtc(path!, now.UtcDateTime.AddDays(-20));
+
+        await cache.GetAsync(Icon);
+
+        Assert.Equal(now.UtcDateTime, File.GetLastWriteTimeUtc(path!));
+    }
+
+    [Fact]
     public async Task 下载失败_重试一次后返回null_不留文件()
     {
         Assert.Null(await _cache.GetAsync(Missing));

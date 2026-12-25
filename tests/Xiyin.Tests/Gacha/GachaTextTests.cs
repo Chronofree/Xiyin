@@ -83,7 +83,7 @@ public sealed class GachaTextTests
     {
         Assert.Equal("下次必出 UP", GachaText.PoolHint(Stats(fiveStars: 2, guaranteed: true)));
         Assert.Equal("五星 2 个", GachaText.PoolHint(Stats(fiveStars: 2, guaranteed: false)));
-        Assert.Equal("还没有五星", GachaText.PoolHint(Stats(fiveStars: 0, guaranteed: false)));
+        Assert.Equal("暂无五星", GachaText.PoolHint(Stats(fiveStars: 0, guaranteed: false)));
     }
 
     [Theory]

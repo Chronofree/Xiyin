@@ -2,6 +2,8 @@
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.ViewManagement;
 
 namespace Xiyin.Themes;
@@ -32,6 +34,21 @@ public static class MotionHelper
         visual.StartAnimation("Scale", animation);
     }
 
+    // 按下时缩小，松开或移出时恢复
+    public static void AddPressFeedback(UIElement element)
+    {
+        element.AddHandler(
+            UIElement.PointerPressedEvent,
+            new PointerEventHandler((_, _) => AnimateScale(element, Motion.ButtonPressScale, Motion.Press)),
+            handledEventsToo: true);
+        element.AddHandler(
+            UIElement.PointerReleasedEvent,
+            new PointerEventHandler((_, _) => AnimateScale(element, 1f, Motion.Press)),
+            handledEventsToo: true);
+        element.PointerExited += (_, _) => AnimateScale(element, 1f, Motion.Press);
+        element.PointerCaptureLost += (_, _) => AnimateScale(element, 1f, Motion.Press);
+    }
+
     public static void SpringScale(UIElement element, Vector3 center, float to, float damping, TimeSpan delay = default)
     {
         var visual = ElementCompositionPreview.GetElementVisual(element);
@@ -50,6 +67,61 @@ public static class MotionHelper
         spring.Period = Motion.SpringPeriod;
         spring.DelayTime = delay;
         visual.StartAnimation("Scale", spring);
+    }
+
+    // 图标弹一下：从 from 倍弹回原大小
+    public static void PlayPop(FrameworkElement element, float from)
+    {
+        if (!AnimationsEnabled)
+        {
+            return;
+        }
+
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var center = new Vector3(element.ActualSize / 2, 0);
+        visual.CenterPoint = center;
+        visual.Scale = new Vector3(from, from, 1);
+        SpringScale(element, center, 1f, Motion.SpringDamping);
+    }
+
+    // 缩放、旋转以元素中心为准；元素大小变了要重新调用
+    public static void CenterPivot(FrameworkElement element) =>
+        ElementCompositionPreview.GetElementVisual(element).CenterPoint = new Vector3(element.ActualSize / 2, 0);
+
+    // 一直转圈，直到 FinishSpin 或 StopSpin
+    public static void StartSpin(FrameworkElement element)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        CenterPivot(element);
+
+        var compositor = visual.Compositor;
+        var spin = compositor.CreateScalarKeyFrameAnimation();
+        spin.InsertKeyFrame(0f, 0f);
+        spin.InsertKeyFrame(1f, 360f, compositor.CreateLinearEasingFunction());
+        spin.Duration = Motion.SpinTurn;
+        spin.IterationBehavior = AnimationIterationBehavior.Forever;
+        visual.StartAnimation("RotationAngleInDegrees", spin);
+    }
+
+    // 从当前角度转完这一圈
+    public static void FinishSpin(FrameworkElement element, TimeSpan remaining, Action finished)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var compositor = visual.Compositor;
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        var rest = compositor.CreateScalarKeyFrameAnimation();
+        rest.InsertKeyFrame(1f, 360f, compositor.CreateLinearEasingFunction());
+        rest.Duration = remaining;
+        visual.StartAnimation("RotationAngleInDegrees", rest);
+        batch.Completed += (_, _) => finished();
+        batch.End();
+    }
+
+    public static void StopSpin(FrameworkElement element)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        visual.StopAnimation("RotationAngleInDegrees");
+        visual.RotationAngleInDegrees = 0f;
     }
 
     // 从当前透明度渐变到目标值
@@ -80,6 +152,54 @@ public static class MotionHelper
         }
 
         PlaySpringFrom(element, new Vector3(0, Motion.CardEnterOffset, 0), delay);
+    }
+
+    // 上面的内容出现或消失后，从原来的位置移到新位置
+    public static void PlayMoveFrom(UIElement element, float offsetY)
+    {
+        if (!AnimationsEnabled)
+        {
+            return;
+        }
+
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var compositor = visual.Compositor;
+        var move = compositor.CreateVector3KeyFrameAnimation();
+        move.InsertKeyFrame(0f, new Vector3(0, offsetY, 0));
+        move.InsertKeyFrame(1f, Vector3.Zero, CreateEase(compositor, hover: false));
+        move.Duration = Motion.Standard;
+        visual.StartAnimation("Translation", move);
+    }
+
+    // 从当前位置滑到 to；animate 为 false 时直接放过去
+    public static void SlideTo(UIElement element, Vector3 to, TimeSpan duration, bool animate)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        if (!animate || !AnimationsEnabled)
+        {
+            visual.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", to);
+            return;
+        }
+
+        var compositor = visual.Compositor;
+        var move = compositor.CreateVector3KeyFrameAnimation();
+        move.InsertKeyFrame(1f, to, CreateEase(compositor, hover: false));
+        move.Duration = duration;
+        visual.StartAnimation("Translation", move);
+    }
+
+    // 条从旧长度变到新长度；改的是裁剪形状，圆角不变形
+    public static void PlayStretch(CompositionRoundedRectangleGeometry shape, Vector2 from, Vector2 to)
+    {
+        var compositor = shape.Compositor;
+        var stretch = compositor.CreateVector2KeyFrameAnimation();
+        stretch.InsertKeyFrame(0f, from);
+        stretch.InsertKeyFrame(1f, to, CreateEase(compositor, hover: false));
+        stretch.Duration = Motion.BarStretch;
+        shape.StartAnimation("Size", stretch);
     }
 
     // 翻页：direction 为 1 时从右边滑入，-1 时从左边
@@ -235,6 +355,37 @@ public static class MotionHelper
         animation.InsertKeyFrame(1f, end, ease);
         animation.Duration = Motion.ViewerSwap;
         return animation;
+    }
+
+    // 往 Storyboard 里加一段 StandardEase 动画；目标值要先设好，动画结束后停在那里
+    public static void AddTo(
+        Storyboard storyboard,
+        DependencyObject target,
+        string property,
+        double from,
+        double to,
+        TimeSpan duration,
+        bool dependent)
+    {
+        var animation = new DoubleAnimationUsingKeyFrames
+        {
+            FillBehavior = FillBehavior.Stop,
+            EnableDependentAnimation = dependent,
+        };
+        animation.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = from });
+        animation.KeyFrames.Add(new SplineDoubleKeyFrame
+        {
+            KeyTime = duration,
+            Value = to,
+            KeySpline = new KeySpline
+            {
+                ControlPoint1 = new Windows.Foundation.Point(Motion.StandardEase1.X, Motion.StandardEase1.Y),
+                ControlPoint2 = new Windows.Foundation.Point(Motion.StandardEase2.X, Motion.StandardEase2.Y),
+            },
+        });
+        Storyboard.SetTarget(animation, target);
+        Storyboard.SetTargetProperty(animation, property);
+        storyboard.Children.Add(animation);
     }
 
     private static CompositionEasingFunction CreateEase(Compositor compositor, bool hover) =>

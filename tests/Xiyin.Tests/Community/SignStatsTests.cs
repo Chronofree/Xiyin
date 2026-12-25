@@ -84,7 +84,7 @@ public sealed class SignStatsTests
         Assert.Equal(new SignMonth(2026, 8), SignStats.FirstMonth(records));
         Assert.Equal("2026年8月起 · 2 条记录", SignStats.TotalCaption(records));
         Assert.Null(SignStats.FirstMonth([]));
-        Assert.Equal("还没有记录", SignStats.TotalCaption([]));
+        Assert.Equal("暂无记录", SignStats.TotalCaption([]));
     }
 
     [Fact]

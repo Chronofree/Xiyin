@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.AppUpdate;
 
@@ -49,9 +50,9 @@ public static class AppReleaseParser
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || Bool(root, "draft")
-                || Bool(root, "prerelease")
-                || String(root, "tag_name") is not { } tag
+                || root.ReadBool("draft") == true
+                || root.ReadBool("prerelease") == true
+                || root.ReadString("tag_name") is not { } tag
                 || AppVersions.Parse(tag) is not { } version)
             {
                 return null;
@@ -63,17 +64,17 @@ public static class AppReleaseParser
                 foreach (var item in list.EnumerateArray())
                 {
                     if (item.ValueKind == JsonValueKind.Object
-                        && String(item, "name") is { } name
-                        && String(item, "browser_download_url") is { } url
+                        && item.ReadString("name") is { } name
+                        && item.ReadString("browser_download_url") is { } url
                         && item.TryGetProperty("size", out var size)
                         && size.TryGetInt64(out var bytes))
                     {
-                        assets.Add(new AppAsset(name, bytes, url, Sha256Of(String(item, "digest"))));
+                        assets.Add(new AppAsset(name, bytes, url, Sha256Of(item.ReadString("digest"))));
                     }
                 }
             }
 
-            return new AppRelease(version, tag, String(root, "body") ?? "", String(root, "html_url") ?? "", PickPackage(assets, version));
+            return new AppRelease(version, tag, root.ReadString("body") ?? "", root.ReadString("html_url") ?? "", PickPackage(assets, version));
         }
         catch (JsonException)
         {
@@ -102,10 +103,4 @@ public static class AppReleaseParser
         var hex = digest[Prefix.Length..].Trim().ToLowerInvariant();
         return hex.Length == 64 && hex.All(Uri.IsHexDigit) ? hex : null;
     }
-
-    private static string? String(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
-    private static bool Bool(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 }

@@ -3,9 +3,27 @@ using Xiyin.Core.Gacha;
 
 namespace Xiyin.Core.Community;
 
-public sealed record OverviewTile(string Label, string Value, string Hint = "", string? Tooltip = null)
+// 官方图标还没下载好或没有时用的图标，只有概览最上面几项有
+public enum OverviewIcon
+{
+    None,
+    Stamina,
+    StoredStamina,
+    Liveness,
+    Radio,
+}
+
+public sealed record OverviewTile(
+    string Label,
+    string Value,
+    string Hint = "",
+    string? Tooltip = null,
+    OverviewIcon Icon = OverviewIcon.None,
+    string? ImageUrl = null)
 {
     public bool HasHint => Hint.Length > 0;
+
+    public bool HasIcon => Icon != OverviewIcon.None || ImageUrl is not null;
 }
 
 public sealed record OverviewSections(
@@ -24,23 +42,23 @@ public static class CommunityOverview
         if (daily.Energy is { } energy)
         {
             var current = StaminaEstimate.Current(energy, now);
-            main.Add(new OverviewTile("结晶波片", $"{current}/{energy.Total}", StaminaHint(energy, current, now)));
+            main.Add(new OverviewTile("结晶波片", $"{current}/{energy.Total}", StaminaHint(energy, current, now), Icon: OverviewIcon.Stamina, ImageUrl: energy.ImageUrl));
         }
 
         if (daily.StoreEnergy is { } store)
         {
-            main.Add(new OverviewTile("结晶单质", Progress(store)));
+            main.Add(new OverviewTile("结晶单质", Progress(store), Icon: OverviewIcon.StoredStamina, ImageUrl: store.ImageUrl));
         }
 
         if (daily.Liveness is { } liveness)
         {
-            main.Add(new OverviewTile("活跃度", Progress(liveness)));
+            main.Add(new OverviewTile("活跃度", Progress(liveness), Icon: OverviewIcon.Liveness, ImageUrl: liveness.ImageUrl));
         }
 
         if (daily.BattlePassLevel is { } level)
         {
             var week = daily.BattlePassWeek is { } pass ? $"本周 {Progress(pass)}" : "";
-            main.Add(new OverviewTile("电台", $"{level} 级", week));
+            main.Add(new OverviewTile("电台", $"{level} 级", week, Icon: OverviewIcon.Radio));
         }
 
         var weekly = new List<OverviewTile>();
@@ -153,7 +171,7 @@ public static class CommunityOverview
         if (item is not null)
         {
             var label = item.Name.Length > 0 ? item.Name : fallback;
-            list.Add(new OverviewTile(label, Progress(item), Remaining(item.ResetAt, now)));
+            list.Add(new OverviewTile(label, Progress(item), Remaining(item.ResetAt, now), ImageUrl: item.ImageUrl));
         }
     }
 
@@ -163,7 +181,7 @@ public static class CommunityOverview
         if (item is not null)
         {
             var tooltip = item.Name.Length > 0 && item.Name != label ? item.Name : null;
-            list.Add(new OverviewTile(label, Progress(item), Remaining(item.ResetAt, now), tooltip));
+            list.Add(new OverviewTile(label, Progress(item), Remaining(item.ResetAt, now), tooltip, ImageUrl: item.ImageUrl));
         }
     }
 }

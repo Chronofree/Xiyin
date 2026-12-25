@@ -103,7 +103,26 @@ public sealed class GameWatcher(IGameProcessMonitor monitor, TimeProvider time) 
 
         foreach (var change in events)
         {
+            LogChange(change);
             Changed?.Invoke(this, change);
+        }
+    }
+
+    private static void LogChange(GameEvent change)
+    {
+        switch (change)
+        {
+            case { Kind: GameEventKind.Started }:
+                Log.Info("游戏", "检测到游戏进程");
+                break;
+
+            case { Kind: GameEventKind.Restarted, Session: { } before }:
+                Log.Info("游戏", $"游戏自动重启，间隔约 {(change.Time - before.LastSeenAt).TotalSeconds:0} 秒，接着算同一局");
+                break;
+
+            case { Kind: GameEventKind.Stopped, Session: { } stopped }:
+                Log.Info("游戏", $"游戏已退出，本局 {stopped.Duration.TotalMinutes:0} 分钟");
+                break;
         }
     }
 

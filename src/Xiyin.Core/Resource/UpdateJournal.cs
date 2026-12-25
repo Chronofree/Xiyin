@@ -54,7 +54,12 @@ public sealed class UpdateJournal
     }
 
     // 从哪个版本开始的记录对不上时，当作没有记录
-    public static UpdateJournal Load(string staging, string from)
+    public static UpdateJournal Load(string staging, string from) => Read(staging, from);
+
+    // 已经开始替换游戏文件，不管是从哪个版本开始的
+    public static bool IsReplacing(string staging) => Read(staging, null).HasReplaced;
+
+    private static UpdateJournal Read(string staging, string? from)
     {
         var path = Path.Combine(staging, FileName);
         var done = new HashSet<string>(StringComparer.Ordinal);
@@ -66,7 +71,7 @@ public sealed class UpdateJournal
                 var root = document.RootElement;
                 if (root.TryGetProperty("from", out var value)
                     && value.ValueKind == JsonValueKind.String
-                    && value.GetString() == from
+                    && (from is null || value.GetString() == from)
                     && root.TryGetProperty("done", out var list)
                     && list.ValueKind == JsonValueKind.Array)
                 {
@@ -85,7 +90,7 @@ public sealed class UpdateJournal
             done.Clear();
         }
 
-        return new UpdateJournal(path, from, done);
+        return new UpdateJournal(path, from ?? "", done);
     }
 
     // 这个版本用的下载模式；没记过时为 null

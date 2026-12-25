@@ -65,7 +65,15 @@ public sealed partial class DailyTimeline : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelWidth) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
 
-        var label = CreateText(PlayTimeText.ShortDayLabel(row.Day), row.IsToday ? "TodayTextStyle" : "DayTextStyle");
+        if (row.IsSelected)
+        {
+            var mark = new Border { Style = GetStyle("SelectedRowStyle") };
+            Grid.SetColumnSpan(mark, 2);
+            grid.Children.Add(mark);
+        }
+
+        var style = row.IsSelected ? "SelectedTextStyle" : row.IsToday ? "TodayTextStyle" : "DayTextStyle";
+        var label = CreateText(PlayTimeText.ShortDayLabel(row.Day), style);
         label.Opacity = row.IsFuture ? 0.7 : 1;
         grid.Children.Add(label);
 

@@ -72,6 +72,16 @@ public static class WindowLayout
         (workArea.X + Math.Max(0, (workArea.Width - width) / 2),
          workArea.Y + Math.Max(0, (workArea.Height - height) / 2));
 
+    // 放在 owner 中间；owner 靠近屏幕边缘时往里挪，放不下时缩到工作区以内
+    public static PixelRect CenterOver(int width, int height, PixelRect owner, PixelRect workArea)
+    {
+        width = Math.Min(width, workArea.Width);
+        height = Math.Min(height, workArea.Height);
+        var x = Math.Clamp(owner.X + (owner.Width - width) / 2, workArea.X, workArea.X + workArea.Width - width);
+        var y = Math.Clamp(owner.Y + (owner.Height - height) / 2, workArea.Y, workArea.Y + workArea.Height - height);
+        return new PixelRect(x, y, width, height);
+    }
+
     public static PixelRect? Restore(WindowPlacement saved, IReadOnlyList<DisplayInfo> displays, WindowFrame frame)
     {
         if (FindDisplay(saved.Bounds, displays) is not { } display)

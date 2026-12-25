@@ -128,8 +128,8 @@ public sealed partial class SegmentedChoice : UserControl
         if (slide && (fromX != x || fromWidth != width))
         {
             _slide = new Storyboard();
-            Add(_slide, ThumbOffset, "X", fromX, x, Motion.SegmentSlide, dependent: false);
-            Add(_slide, Thumb, "Width", fromWidth, width, Motion.SegmentSlide, dependent: true);
+            MotionHelper.AddTo(_slide, ThumbOffset, "X", fromX, x, Motion.SegmentSlide, dependent: false);
+            MotionHelper.AddTo(_slide, Thumb, "Width", fromWidth, width, Motion.SegmentSlide, dependent: true);
             _slide.Begin();
         }
 
@@ -151,34 +151,9 @@ public sealed partial class SegmentedChoice : UserControl
         if (animate)
         {
             _fade = new Storyboard();
-            Add(_fade, Thumb, "Opacity", from, to, Motion.SegmentFade, dependent: false);
+            MotionHelper.AddTo(_fade, Thumb, "Opacity", from, to, Motion.SegmentFade, dependent: false);
             _fade.Begin();
         }
-    }
-
-    // 动画结束后回到基础值（即目标值）
-    private static void Add(Storyboard storyboard, DependencyObject target, string property, double from, double to, TimeSpan duration, bool dependent)
-    {
-        // 曲线和其他动画相同：Motion.StandardEase
-        var animation = new DoubleAnimationUsingKeyFrames
-        {
-            FillBehavior = FillBehavior.Stop,
-            EnableDependentAnimation = dependent,
-        };
-        animation.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = from });
-        animation.KeyFrames.Add(new SplineDoubleKeyFrame
-        {
-            KeyTime = duration,
-            Value = to,
-            KeySpline = new KeySpline
-            {
-                ControlPoint1 = new Windows.Foundation.Point(Motion.StandardEase1.X, Motion.StandardEase1.Y),
-                ControlPoint2 = new Windows.Foundation.Point(Motion.StandardEase2.X, Motion.StandardEase2.Y),
-            },
-        });
-        Storyboard.SetTarget(animation, target);
-        Storyboard.SetTargetProperty(animation, property);
-        storyboard.Children.Add(animation);
     }
 
     // 左右方向键切换

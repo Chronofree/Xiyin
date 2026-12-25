@@ -8,7 +8,7 @@
     NavigationCacheMode="Required">
 
     <Page.Resources>
-        <Style x:Key="NavButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
+        <Style x:Key="NavButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinRaisedButtonStyle}">
             <Setter Property="Width" Value="48" />
             <Setter Property="Height" Value="48" />
             <Setter Property="CornerRadius" Value="24" />
@@ -98,7 +98,7 @@
                             Command="{x:Bind ViewModel.OpenFolderCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE838;" FontSize="14" />
-                            <TextBlock Text="打开文件夹" />
+                            <TextBlock Text="打开文件夹" VerticalAlignment="Center" Margin="{StaticResource XiyinIconTextMargin}" />
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -108,7 +108,7 @@
                 <!-- 找不到游戏目录 -->
                 <controls:StatusCard x:Name="NoGameCard"
                                      Kind="Neutral"
-                                     Title="没有找到游戏目录"
+                                     Title="未找到游戏目录"
                                      Text="汐音从游戏目录下的 Client\Saved\ScreenShot 读取截图。请选择鸣潮的安装目录。"
                                      Visibility="Collapsed">
                     <controls:StatusCard.Actions>
@@ -122,8 +122,8 @@
                 <controls:StatusCard x:Name="EmptyCard"
                                      Kind="Accent"
                                      Glyph="&#xE722;"
-                                     Title="还没有截图"
-                                     Text="在游戏里截图后会自动出现在这里。"
+                                     Title="暂无截图"
+                                     Text="在游戏中截图后，将自动显示在此处。"
                                      Visibility="Collapsed">
                     <controls:StatusCard.Actions>
                         <Button Content="打开文件夹"
@@ -180,7 +180,7 @@
                 <Button x:Name="BackButton" Style="{StaticResource XiyinSmallPillButtonStyle}" Click="Back_Click">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE72B;" FontSize="14" />
-                        <TextBlock Text="返回" />
+                        <TextBlock Text="返回" VerticalAlignment="Center" Margin="{StaticResource XiyinIconTextMargin}" />
                     </StackPanel>
                 </Button>
 
@@ -199,19 +199,19 @@
                     <Button Style="{StaticResource XiyinSmallPillButtonStyle}" Command="{x:Bind ViewModel.CopyCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8C8;" FontSize="14" />
-                            <TextBlock Text="复制图片" />
+                            <TextBlock Text="复制图片" VerticalAlignment="Center" Margin="{StaticResource XiyinIconTextMargin}" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource XiyinSmallPillButtonStyle}" Command="{x:Bind ViewModel.ShowInFolderCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE838;" FontSize="14" />
-                            <TextBlock Text="在文件夹中显示" />
+                            <TextBlock Text="在文件夹中显示" VerticalAlignment="Center" Margin="{StaticResource XiyinIconTextMargin}" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource XiyinSmallPillButtonStyle}" Command="{x:Bind ViewModel.OpenExternalCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8A7;" FontSize="14" />
-                            <TextBlock Text="打开" />
+                            <TextBlock Text="打开" VerticalAlignment="Center" Margin="{StaticResource XiyinIconTextMargin}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -235,7 +235,7 @@
                                 VerticalAlignment="Center"
                                 Visibility="Collapsed">
                         <FontIcon Glyph="&#xE783;" FontSize="24" Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
-                        <TextBlock Text="无法读取这张截图" FontSize="13" Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <TextBlock Text="无法读取该截图" FontSize="13" Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
                     </StackPanel>
                 </Grid>
 

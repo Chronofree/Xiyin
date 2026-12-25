@@ -1,0 +1,307 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Features.Gacha.GachaOverviewView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Xiyin.Controls"
+    xmlns:local="using:Xiyin.Features.Gacha"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <!-- 保底进度条带的小卡：点击切换下面的详情卡；和页面卡片同一种底色 -->
+        <DataTemplate x:Key="PoolCardTemplate" x:DataType="local:PoolCardItem">
+            <Button HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Top"
+                    Padding="16,14"
+                    CornerRadius="12"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    Style="{StaticResource XiyinFloatingButtonStyle}"
+                    AutomationProperties.Name="{x:Bind Name}"
+                    Command="{x:Bind SelectCommand}">
+                <StackPanel Spacing="6">
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind Name}"
+                                   FontSize="13"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <!-- 这个卡池不计第一个五星 -->
+                        <Border Grid.Column="1"
+                                Padding="5,0"
+                                CornerRadius="4"
+                                VerticalAlignment="Center"
+                                BorderThickness="1"
+                                BorderBrush="{ThemeResource XiyinStrokeBrush}"
+                                Visibility="{x:Bind SkipsFirstFiveStar}"
+                                ToolTipService.ToolTip="第一个五星不计入统计">
+                            <TextBlock Text="不计第一个" FontSize="11" Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                        </Border>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="已垫"
+                                   Margin="0,0,2,4"
+                                   FontSize="12"
+                                   VerticalAlignment="Bottom"
+                                   Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                        <TextBlock Text="{x:Bind SinceText}"
+                                   FontSize="24"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                        <TextBlock Text="{x:Bind PityText}"
+                                   Margin="0,0,0,4"
+                                   FontSize="13"
+                                   VerticalAlignment="Bottom"
+                                   Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                    </StackPanel>
+                    <controls:DataBar Height="4" Value="{x:Bind PityProgress}" />
+                    <TextBlock Text="{x:Bind Hint}"
+                               FontSize="12"
+                               Foreground="{ThemeResource XiyinTextTertiaryBrush}"
+                               Visibility="{x:Bind IsNotGuaranteedNext}" />
+                    <TextBlock Text="{x:Bind Hint}"
+                               FontSize="12"
+                               Foreground="{ThemeResource XiyinAccentBrush}"
+                               Visibility="{x:Bind IsGuaranteedNext}" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+        <!-- 五星列表的一行：头像、名称和标签、抽数条、抽数、日期 -->
+        <DataTemplate x:Key="FiveStarRowTemplate" x:DataType="local:FiveStarRow">
+            <Grid Height="44"
+                  ColumnSpacing="12"
+                  Background="Transparent"
+                  ToolTipService.ToolTip="{x:Bind Tooltip}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="32" />
+                    <ColumnDefinition Width="200" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="48" />
+                    <ColumnDefinition Width="80" />
+                </Grid.ColumnDefinitions>
+
+                <Grid Width="32" Height="32">
+                    <Ellipse Fill="{ThemeResource XiyinGoldBrush}" Opacity="0.18" Visibility="{x:Bind IsFiveStar}" />
+                    <Ellipse Fill="{ThemeResource XiyinTextTertiaryBrush}" Opacity="0.15" Visibility="{x:Bind IsPending}" />
+                    <TextBlock Text="{x:Bind Initial}"
+                               FontSize="14"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinGoldBrush}"
+                               Visibility="{x:Bind ShowInitial, Mode=OneWay}" />
+                    <!-- 官方头像：图里直径约 201 的圆（整图 256）和这里 32 的圆对齐，头发和饰品伸出圆外 -->
+                    <Canvas Visibility="{x:Bind ShowAvatar, Mode=OneWay}">
+                        <Image Canvas.Left="-4.6"
+                               Canvas.Top="-4.6"
+                               Width="40.8"
+                               Height="40.8"
+                               Source="{x:Bind Icon, Mode=OneWay}" />
+                    </Canvas>
+                    <!-- 还没有头像的角色用竖版半身图：放大 1.5 倍，取上半部分的脸 -->
+                    <Ellipse Visibility="{x:Bind ShowPortrait, Mode=OneWay}">
+                        <Ellipse.Fill>
+                            <ImageBrush ImageSource="{x:Bind Icon, Mode=OneWay}" Stretch="UniformToFill" AlignmentY="Top">
+                                <ImageBrush.RelativeTransform>
+                                    <ScaleTransform ScaleX="1.5" ScaleY="1.5" CenterX="0.5" CenterY="0" />
+                                </ImageBrush.RelativeTransform>
+                            </ImageBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <Image Source="{x:Bind Icon, Mode=OneWay}"
+                           Margin="3"
+                           Stretch="Uniform"
+                           Visibility="{x:Bind ShowSquare, Mode=OneWay}" />
+                    <FontIcon Glyph="&#xE916;"
+                              FontSize="14"
+                              Foreground="{ThemeResource XiyinTextTertiaryBrush}"
+                              Visibility="{x:Bind IsPending}" />
+                </Grid>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{x:Bind Name}"
+                               MaxWidth="120"
+                               FontSize="14"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource XiyinGoldBrush}"
+                               Visibility="{x:Bind IsFiveStar}" />
+                    <TextBlock Text="{x:Bind Name}"
+                               FontSize="14"
+                               Foreground="{ThemeResource XiyinTextSecondaryBrush}"
+                               Visibility="{x:Bind IsPending}" />
+                    <Border Padding="6,1"
+                            CornerRadius="4"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource XiyinLostBackgroundBrush}"
+                            Visibility="{x:Bind IsLost}">
+                        <TextBlock Text="歪" FontSize="12" Foreground="{ThemeResource XiyinLostBrush}" />
+                    </Border>
+                    <Border Padding="6,1"
+                            CornerRadius="4"
+                            VerticalAlignment="Center"
+                            BorderThickness="1"
+                            BorderBrush="{ThemeResource XiyinStrokeBrush}"
+                            Visibility="{x:Bind IsGuaranteed}">
+                        <TextBlock Text="保底" FontSize="12" Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                    </Border>
+                    <Border Padding="6,1"
+                            CornerRadius="4"
+                            VerticalAlignment="Center"
+                            BorderThickness="1"
+                            BorderBrush="{ThemeResource XiyinStrokeBrush}"
+                            Visibility="{x:Bind IsExcluded}">
+                        <TextBlock Text="不计入" FontSize="12" Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                    </Border>
+                </StackPanel>
+
+                <controls:DataBar Grid.Column="2"
+                                  Height="6"
+                                  VerticalAlignment="Center"
+                                  Value="{x:Bind Fill}"
+                                  From="{x:Bind FillFrom}"
+                                  BarOpacity="{x:Bind BarOpacity}" />
+
+                <TextBlock Grid.Column="3"
+                           Text="{x:Bind PullsText}"
+                           Opacity="{x:Bind PullsOpacity}"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                <TextBlock Grid.Column="4"
+                           Text="{x:Bind DateText}"
+                           FontSize="12"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- 总览：保底进度条带、当前卡池的详情卡 -->
+    <StackPanel Spacing="16">
+        <TextBlock Text="仅有新手卡池的记录，当前已隐藏。可在右上角“⋯”菜单中打开“显示新手卡池”。"
+                   Style="{StaticResource XiyinCaptionTextStyle}"
+                   Visibility="{x:Bind ViewModel.ShowHiddenHint, Mode=OneWay}" />
+
+        <!-- 保底进度条带 -->
+        <Grid x:Name="PoolArea">
+            <ItemsRepeater x:Name="PoolStrip"
+                           ItemsSource="{x:Bind ViewModel.Pools, Mode=OneWay}"
+                           ItemTemplate="{StaticResource PoolCardTemplate}">
+                <ItemsRepeater.Layout>
+                    <local:BalancedRowLayout MinItemWidth="196"
+                                             ColumnSpacing="12"
+                                             RowSpacing="12" />
+                </ItemsRepeater.Layout>
+            </ItemsRepeater>
+            <!-- 选中框：换卡池时滑过去 -->
+            <Border x:Name="PoolRing"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    CornerRadius="12"
+                    BorderThickness="2"
+                    BorderBrush="{ThemeResource XiyinAccentBrush}"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed" />
+        </Grid>
+
+        <!-- 详情卡 -->
+        <Border x:Name="DetailCard"
+                Style="{StaticResource XiyinSurfaceCardStyle}"
+                Visibility="{x:Bind ViewModel.HasDetail, Mode=OneWay}">
+            <StackPanel Spacing="16">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind ViewModel.DetailTitle, Mode=OneWay}" Style="{StaticResource XiyinSectionTitleStyle}" />
+                    <TextBlock Grid.Column="1"
+                               Text="{x:Bind ViewModel.DetailRange, Mode=OneWay}"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                    <!-- 只影响当前 UID 的当前卡池 -->
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                ToolTipService.ToolTip="记录开始前的抽数无法得知。开启后，该卡池的第一个五星不计入五星平均、UP 平均和不歪率">
+                        <TextBlock Text="不统计第一个五星"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        <ToggleSwitch x:Name="SkipFirstSwitch"
+                                      MinWidth="0"
+                                      OnContent=""
+                                      OffContent=""
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.Name="不统计这个卡池的第一个五星"
+                                      IsOn="{x:Bind ViewModel.SkipFirstFiveStar, Mode=OneWay}"
+                                      Toggled="SkipFirstSwitch_Toggled" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="40">
+                    <StackPanel>
+                        <TextBlock Text="总抽数" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <controls:RollingText Text="{x:Bind ViewModel.TotalText, Mode=OneWay}" TextStyle="{StaticResource XiyinStatValueStyle}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="五星" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <controls:RollingText Text="{x:Bind ViewModel.FiveStarCountText, Mode=OneWay}" TextStyle="{StaticResource XiyinStatValueStyle}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="五星平均" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <controls:RollingText Text="{x:Bind ViewModel.AverageText, Mode=OneWay}" TextStyle="{StaticResource XiyinStatValueStyle}" />
+                        <TextBlock Text="不含第一个五星"
+                                   Style="{StaticResource XiyinStatNoteStyle}"
+                                   Visibility="{x:Bind ViewModel.SkipFirstFiveStar, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{x:Bind ViewModel.ShowFiftyFifty, Mode=OneWay}">
+                        <TextBlock Text="UP 平均" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <controls:RollingText Text="{x:Bind ViewModel.UpAverageText, Mode=OneWay}" TextStyle="{StaticResource XiyinStatValueStyle}" />
+                        <TextBlock Text="不含第一个五星"
+                                   Style="{StaticResource XiyinStatNoteStyle}"
+                                   Visibility="{x:Bind ViewModel.SkipFirstFiveStar, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{x:Bind ViewModel.ShowFiftyFifty, Mode=OneWay}"
+                                Background="Transparent"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.WinRateTooltip, Mode=OneWay}">
+                        <TextBlock Text="不歪率" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <controls:RollingText Text="{x:Bind ViewModel.WinRateText, Mode=OneWay}" TextStyle="{StaticResource XiyinStatValueStyle}" />
+                        <TextBlock Text="不含第一个五星"
+                                   Style="{StaticResource XiyinStatNoteStyle}"
+                                   Visibility="{x:Bind ViewModel.SkipFirstFiveStar, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="四星" Style="{StaticResource XiyinStatLabelStyle}" />
+                        <controls:RollingText Text="{x:Bind ViewModel.FourStarText, Mode=OneWay}" TextStyle="{StaticResource XiyinStatValueStyle}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <Border Height="1" Background="{ThemeResource XiyinStrokeBrush}" />
+
+                <TextBlock Text="五星记录"
+                           FontSize="13"
+                           Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                <ItemsRepeater x:Name="FiveStarList"
+                               ItemsSource="{x:Bind ViewModel.FiveStarRows, Mode=OneWay}"
+                               ItemTemplate="{StaticResource FiveStarRowTemplate}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="2" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

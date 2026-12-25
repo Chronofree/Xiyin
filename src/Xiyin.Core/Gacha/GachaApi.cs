@@ -2,6 +2,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.Gacha;
 
@@ -150,12 +151,12 @@ public static class GachaApiParser
     private static GachaApiItem? ParseItem(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object
-            || ReadText(element, "resourceId") is not { } itemId
-            || ReadText(element, "name") is not { } name
-            || ReadText(element, "resourceType") is not { } itemType
-            || ReadInt(element, "qualityLevel") is not { } rank
-            || ReadInt(element, "count") is not { } count
-            || ReadText(element, "time") is not { } timeText
+            || element.ReadStringOrNumber("resourceId") is not { } itemId
+            || element.ReadStringOrNumber("name") is not { } name
+            || element.ReadStringOrNumber("resourceType") is not { } itemType
+            || element.ReadInt("qualityLevel", NumberStyles.None) is not { } rank
+            || element.ReadInt("count", NumberStyles.None) is not { } count
+            || element.ReadStringOrNumber("time") is not { } timeText
             || !DateTime.TryParseExact(timeText, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
         {
             return null;
@@ -163,26 +164,4 @@ public static class GachaApiParser
 
         return new GachaApiItem(itemId, name, itemType, rank, count, new DateTimeOffset(time, GachaRecordIds.ServerOffset));
     }
-
-    private static string? ReadText(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value))
-        {
-            return null;
-        }
-
-        var text = value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString(),
-            JsonValueKind.Number => value.GetRawText(),
-            _ => null,
-        };
-
-        return string.IsNullOrEmpty(text) ? null : text;
-    }
-
-    private static int? ReadInt(JsonElement element, string name) =>
-        ReadText(element, name) is { } text && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
-            ? value
-            : null;
 }

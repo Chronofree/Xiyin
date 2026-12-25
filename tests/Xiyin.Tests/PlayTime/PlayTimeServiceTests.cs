@@ -53,7 +53,7 @@ public sealed class PlayTimeServiceTests : IDisposable
         _watcher.RefreshNow();
 
         _monitor.ProcessIds.Clear();
-        _clock.Now = T0.AddMinutes(10).AddSeconds(2);
+        _clock.Now = T0.AddMinutes(10).AddSeconds(10);
         _watcher.RefreshNow();
 
         var saved = Assert.Single(_store.Sessions);
@@ -122,5 +122,49 @@ public sealed class PlayTimeServiceTests : IDisposable
         GameAppears(100, T0);
 
         Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public void 游戏自动重启_只有一条记录()
+    {
+        _service.Start();
+        GameAppears(100, T0);
+        _clock.Now = T0.AddMinutes(20);
+        _watcher.RefreshNow();
+
+        _monitor.ProcessIds.Clear();
+        _clock.Now = T0.AddMinutes(20).AddSeconds(4);
+        GameAppears(200, _clock.Now);
+        _clock.Now = T0.AddMinutes(50);
+        _watcher.RefreshNow();
+        _service.SaveCurrent();
+
+        var saved = Assert.Single(_store.Sessions);
+        Assert.Equal((100, T0, T0.AddMinutes(50)), (saved.ProcessId, saved.StartedAt, saved.EndedAt));
+    }
+
+    [Fact]
+    public void 游戏重启后汐音也重新打开_接着原来的记录()
+    {
+        _store.Save(new PlaySession(100, T0, T0.AddMinutes(30), true, false, false));
+        _clock.Now = T0.AddMinutes(31);
+        _service.Start();
+
+        GameAppears(200, T0.AddMinutes(20));
+
+        var saved = Assert.Single(_store.Sessions);
+        Assert.Equal((T0, T0.AddMinutes(31)), (saved.StartedAt, saved.EndedAt));
+    }
+
+    [Fact]
+    public void 上一局已结束_再开的游戏是新的一局()
+    {
+        _store.Save(new PlaySession(100, T0, T0.AddMinutes(10), true, false, true));
+        _clock.Now = T0.AddMinutes(11);
+        _service.Start();
+
+        GameAppears(200, T0.AddMinutes(11));
+
+        Assert.Equal(2, _store.Sessions.Count);
     }
 }

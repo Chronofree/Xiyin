@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.Gacha;
 
@@ -111,7 +112,7 @@ public static class GachaExchange
             {
                 playerIndex++;
                 if (entry.ValueKind != JsonValueKind.Object
-                    || ReadText(entry, "uid") is not { } uid
+                    || entry.ReadStringOrNumber("uid") is not { } uid
                     || !entry.TryGetProperty("list", out var list)
                     || list.ValueKind != JsonValueKind.Array)
                 {
@@ -121,7 +122,7 @@ public static class GachaExchange
                 var offset = GachaRecordIds.ServerOffset;
                 if (entry.TryGetProperty("timezone", out _))
                 {
-                    if (ReadInt(entry, "timezone") is not { } zone || zone is < -12 or > 14)
+                    if (entry.ReadInt("timezone", NumberStyles.AllowLeadingSign) is not { } zone || zone is < -12 or > 14)
                     {
                         return GachaExchangeParseResult.Fail(GachaExchangeError.InvalidPlayer, playerIndex, detail: "timezone 不是 -12 到 14 的整数");
                     }
@@ -169,29 +170,29 @@ public static class GachaExchange
 
         foreach (var field in RequiredFields)
         {
-            if (ReadText(item, field) is null)
+            if (item.ReadStringOrNumber(field) is null)
             {
                 return (null, $"缺少 {field}");
             }
         }
 
-        if (!int.TryParse(ReadText(item, "gacha_type"), NumberStyles.None, Invariant, out var poolType) || poolType is < 1 or > 99)
+        if (!int.TryParse(item.ReadStringOrNumber("gacha_type"), NumberStyles.None, Invariant, out var poolType) || poolType is < 1 or > 99)
         {
             return (null, "gacha_type 不是 1 到 99 的整数");
         }
 
-        if (!DateTime.TryParseExact(ReadText(item, "time"), TimeFormat, Invariant, DateTimeStyles.None, out var time))
+        if (!DateTime.TryParseExact(item.ReadStringOrNumber("time"), TimeFormat, Invariant, DateTimeStyles.None, out var time))
         {
             return (null, "time 的格式应为 yyyy-MM-dd HH:mm:ss");
         }
 
-        if (!int.TryParse(ReadText(item, "rank_type"), NumberStyles.None, Invariant, out var rank) || rank is < 1 or > 5)
+        if (!int.TryParse(item.ReadStringOrNumber("rank_type"), NumberStyles.None, Invariant, out var rank) || rank is < 1 or > 5)
         {
             return (null, "rank_type 不是 1 到 5 的整数");
         }
 
         var count = 1;
-        if (ReadText(item, "count") is { } countText
+        if (item.ReadStringOrNumber("count") is { } countText
             && (!int.TryParse(countText, NumberStyles.None, Invariant, out count) || count < 1))
         {
             return (null, "count 不是正整数");
@@ -199,36 +200,14 @@ public static class GachaExchange
 
         var record = new GachaRecord(
             uid,
-            ReadText(item, "id")!,
+            item.ReadStringOrNumber("id")!,
             poolType,
             new DateTimeOffset(time, offset).ToOffset(GachaRecordIds.ServerOffset),
-            ReadText(item, "item_id")!,
-            ReadText(item, "name")!,
-            ReadText(item, "item_type")!,
+            item.ReadStringOrNumber("item_id")!,
+            item.ReadStringOrNumber("name")!,
+            item.ReadStringOrNumber("item_type")!,
             rank,
             count);
         return (record, "");
     }
-
-    private static string? ReadText(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value))
-        {
-            return null;
-        }
-
-        var text = value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString(),
-            JsonValueKind.Number => value.GetRawText(),
-            _ => null,
-        };
-
-        return string.IsNullOrEmpty(text) ? null : text;
-    }
-
-    private static int? ReadInt(JsonElement element, string name) =>
-        ReadText(element, name) is { } text && int.TryParse(text, NumberStyles.AllowLeadingSign, Invariant, out var value)
-            ? value
-            : null;
 }

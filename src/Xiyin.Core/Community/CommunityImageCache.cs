@@ -2,6 +2,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Xiyin.Core.Logging;
+using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Community;
 
@@ -18,14 +19,16 @@ public sealed class CommunityImageCache
     private readonly HttpClient _http;
     private readonly string _directory;
     private readonly TimeSpan _retryDelay;
+    private readonly TimeProvider _time;
     private readonly SemaphoreSlim _gate = new(MaxConcurrent);
     private readonly ConcurrentDictionary<string, Lazy<Task<string?>>> _pending = new();
 
-    public CommunityImageCache(HttpClient http, string directory, TimeSpan? retryDelay = null)
+    public CommunityImageCache(HttpClient http, string directory, TimeSpan? retryDelay = null, TimeProvider? time = null)
     {
         _http = http;
         _directory = directory;
         _retryDelay = retryDelay ?? TimeSpan.FromSeconds(1);
+        _time = time ?? TimeProvider.System;
     }
 
     public static bool IsSupported(string url) =>
@@ -52,6 +55,7 @@ public sealed class CommunityImageCache
         var path = Path.Combine(_directory, FileName(url));
         if (File.Exists(path))
         {
+            CacheFiles.MarkUsed(path, _time.GetUtcNow());
             return Task.FromResult<string?>(path);
         }
 

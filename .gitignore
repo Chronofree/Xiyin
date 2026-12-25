@@ -215,6 +215,7 @@ publish/
 # Note: Comment the next line if you want to checkin your web deploy settings,
 # but database connection strings (with potential passwords) will be unencrypted
 *.pubxml
+!/src/Xiyin/Properties/PublishProfiles/win-x64.pubxml
 *.publishproj
 
 # Microsoft Azure Web App publish settings. Comment the next line if you want to
@@ -434,3 +435,6 @@ FodyWeavers.xsd
 *.db-shm
 *.log
 *.secret.json
+
+# 每轮交付的文件，复制进项目后不再需要
+Claude outputs/

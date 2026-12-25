@@ -58,7 +58,7 @@ public static class SignStats
         records.Count == 0 ? null : SignMonth.Of(records.Min(r => r.Time));
 
     public static string TotalCaption(IReadOnlyCollection<SignRecord> records) =>
-        FirstMonth(records) is { } first ? $"{first.Label}起 · {records.Count} 条记录" : "还没有记录";
+        FirstMonth(records) is { } first ? $"{first.Label}起 · {records.Count} 条记录" : "暂无记录";
 }
 
 public static class SignMessages
@@ -87,8 +87,8 @@ public static class SignMessages
 
         var lines = string.Join("；", report.Failures.Select(f => $"{f.RoleName}：{Reason(f)}"));
         var next = report.Failures.Any(f => f.LoginExpired)
-            ? "登录失效的需要重新登录，其他的可以在“签到”里点“立即签到”重试。"
-            : "可以在“签到”里点“立即签到”重试，或者等明天自动签到。";
+            ? "登录已失效的角色需要重新登录，其他角色可在“签到”中点击“立即签到”重试。"
+            : "可在“签到”中点击“立即签到”重试，或等待明天自动签到。";
         return $"{lines}。{next}";
     }
 

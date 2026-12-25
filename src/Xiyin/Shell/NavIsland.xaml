@@ -33,8 +33,13 @@
     <!-- 大小固定为展开后的尺寸；底板用圆角矩形裁剪出当前形状 -->
     <Grid Width="444" Height="140">
         <Rectangle x:Name="AccentSource" Fill="{ThemeResource XiyinAccentBrush}" Visibility="Collapsed" />
-        <!-- 描边颜色来源：底板的描边跟着变形，画在合成层上 -->
-        <Border x:Name="StrokeSource" BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}" Visibility="Collapsed" />
+        <!-- 底色和描边的颜色来源：底板跟着变形，画在合成层上 -->
+        <Border x:Name="PlateSource"
+                Background="{ThemeResource XiyinFloatingBrush}"
+                BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}"
+                Visibility="Collapsed" />
+
+        <controls:SoftShadow x:Name="PlateShadow" ShadowColor="{ThemeResource XiyinShadowColor}" />
 
         <Grid x:Name="Shell"
               Width="444"
@@ -42,7 +47,7 @@
               VerticalAlignment="Top"
               IsHitTestVisible="False">
             <!-- 底板：不接收指针，展开时只有卡片内容的范围能悬停和点击 -->
-            <Border x:Name="Plate" Background="{ThemeResource XiyinFloatingBrush}" IsHitTestVisible="False" Loaded="Plate_Loaded" />
+            <Border x:Name="Plate" IsHitTestVisible="False" Loaded="Plate_Loaded" />
 
             <!-- 收起时：当前页面，有资源任务时右边加进度环 -->
             <Grid x:Name="Mini"
@@ -59,6 +64,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <FontIcon x:Name="MiniIcon" Glyph="&#xE80F;" FontSize="15" />
                     <TextBlock x:Name="MiniName" Text="主页" FontSize="13" VerticalAlignment="Center"
+                               Margin="{StaticResource XiyinIconTextMargin}"
                                Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
                 </StackPanel>
 
@@ -72,6 +78,7 @@
                             Visibility="Collapsed">
                     <controls:TaskRing x:Name="MiniRing" VerticalAlignment="Center" />
                     <TextBlock x:Name="MiniPercent" FontSize="12" VerticalAlignment="Center"
+                               Margin="{StaticResource XiyinIconTextMargin}"
                                Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
                 </StackPanel>
             </Grid>

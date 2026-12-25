@@ -9,6 +9,14 @@ public static class FileHash
     public static async Task<string> Md5Async(Stream stream, long start, long length, CancellationToken cancellationToken)
     {
         using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+        await AppendAsync(md5, stream, start, length, cancellationToken);
+        return Convert.ToHexStringLower(md5.GetHashAndReset());
+    }
+
+    // 把 stream 里的一段接着算进 md5
+    public static async Task AppendAsync(
+        IncrementalHash md5, Stream stream, long start, long length, CancellationToken cancellationToken)
+    {
         var buffer = new byte[(int)Math.Min(BufferSize, Math.Max(length, 1))];
         stream.Position = start;
         var left = length;
@@ -23,8 +31,6 @@ public static class FileHash
             md5.AppendData(buffer, 0, read);
             left -= read;
         }
-
-        return Convert.ToHexStringLower(md5.GetHashAndReset());
     }
 
     // 文件不存在时返回 null；允许其他程序同时读写

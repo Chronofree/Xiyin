@@ -127,6 +127,15 @@ public static class GameInstallPlanner
     public static long DownloadSize(ResourceRelease release, IEnumerable<string> bundles, IEnumerable<ResourceBundle> installed) =>
         PacksToDownload(release, bundles, installed)?.Sum(SizeOf) ?? 0;
 
+    // 只有这个包体在用的资源包，别的已安装包体也用的不算；清单里找不到时返回 null
+    public static IReadOnlyList<ResourcePack>? ExclusivePacks(
+        ResourceRelease release, string bundle, IEnumerable<ResourceBundle> installed) =>
+        PacksToDownload(release, [bundle], installed.Where(b => !b.Name.Equals(bundle, StringComparison.OrdinalIgnoreCase)));
+
+    // 删除这个包体大约能释放多少
+    public static long ExclusiveSize(ResourceRelease release, string bundle, IEnumerable<ResourceBundle> installed) =>
+        ExclusivePacks(release, bundle, installed)?.Sum(SizeOf) ?? 0;
+
     public static long SizeOf(ResourcePack pack) => pack.UncompressedSize > 0 ? pack.UncompressedSize : pack.Size;
 
     private static HashSet<string> PackNames(ResourceRelease release, IEnumerable<string> bundles) =>

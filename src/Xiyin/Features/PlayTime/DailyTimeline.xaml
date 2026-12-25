@@ -50,6 +50,16 @@
         <Style x:Key="TodayTextStyle" TargetType="TextBlock" BasedOn="{StaticResource DayTextStyle}">
             <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
         </Style>
+        <!-- 在柱状图上点选的那天 -->
+        <Style x:Key="SelectedTextStyle" TargetType="TextBlock" BasedOn="{StaticResource TodayTextStyle}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="SelectedRowStyle" TargetType="Border">
+            <Setter Property="Margin" Value="0,1,-10,1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{ThemeResource XiyinTextTertiaryBrush}" />
+            <Setter Property="Opacity" Value="0.14" />
+        </Style>
     </UserControl.Resources>
 
     <StackPanel Spacing="2" Margin="0,0,12,0">

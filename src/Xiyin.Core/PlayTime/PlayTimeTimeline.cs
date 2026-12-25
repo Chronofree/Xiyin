@@ -13,11 +13,16 @@ public sealed record TimelineRow(
     TimeSpan Total,
     bool IsToday,
     bool IsFuture,
+    bool IsSelected,
     double? NowPosition);
 
 public static class PlayTimeTimeline
 {
-    public static IReadOnlyList<TimelineRow> Build(PlayTimeSnapshot snapshot, DateOnly first, int days = 7)
+    public static IReadOnlyList<TimelineRow> Build(
+        PlayTimeSnapshot snapshot,
+        DateOnly first,
+        DateOnly? selected = null,
+        int days = 7)
     {
         var zone = snapshot.Zone;
         var segments = new Dictionary<DateOnly, List<TimelineSegment>>();
@@ -73,7 +78,7 @@ public static class PlayTimeTimeline
                 now = (snapshot.Now - dayStart).TotalSeconds / dayLength;
             }
 
-            rows.Add(new TimelineRow(day, list, total, day == today, day > today, now));
+            rows.Add(new TimelineRow(day, list, total, day == today, day > today, day == selected, now));
         }
 
         return rows;

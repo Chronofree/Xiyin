@@ -46,9 +46,17 @@ public static class GameUninstaller
 
     public static UninstallResult Uninstall(string directory, bool keepSaved)
     {
+        var result = DeleteFiles(FilesToDelete(directory, keepSaved));
+        RemoveEmptyFolders(directory, keepSaved);
+        return result;
+    }
+
+    // 逐个删除，删不掉的跳过并计数
+    public static UninstallResult DeleteFiles(IEnumerable<string> files)
+    {
         long freed = 0;
         var failed = 0;
-        foreach (var file in FilesToDelete(directory, keepSaved))
+        foreach (var file in files)
         {
             try
             {
@@ -63,7 +71,6 @@ public static class GameUninstaller
             }
         }
 
-        RemoveEmptyFolders(directory, keepSaved);
         return new UninstallResult(freed, failed);
     }
 
@@ -157,15 +164,20 @@ public static class UninstallText
 {
     public static string? Blocked(UninstallBlock block) => block switch
     {
-        UninstallBlock.NotGameDirectory => "这个文件夹里没有找到游戏，为了安全不会删除。",
-        UninstallBlock.ContainsXiyin => "汐音的程序或数据文件夹在游戏文件夹里，卸载会把它们一起删掉。请先把汐音移出游戏文件夹。",
+        UninstallBlock.NotGameDirectory => "该文件夹中未找到游戏，为避免误删，已停止卸载。",
+        UninstallBlock.ContainsXiyin => "汐音的程序或数据文件夹位于游戏文件夹中，卸载时会一并删除。请先将汐音移出游戏文件夹。",
         UninstallBlock.GameRunning => "游戏正在运行，退出游戏后再卸载。",
         UninstallBlock.LauncherRunning => "官方启动器正在运行，关闭后再卸载。",
-        UninstallBlock.TaskRunning => "有资源任务在进行，取消或完成后再卸载。",
+        UninstallBlock.TaskRunning => "资源任务正在进行，请在完成或取消后再卸载。",
         _ => null,
     };
 
     public static Notice Finished(UninstallResult result) => result.FailedFiles > 0
-        ? new Notice(NoticeKind.Warning, $"已释放 {ResourceText.Size(result.FreedBytes)}", $"{result.FailedFiles} 个文件正在使用，没有删除。")
+        ? new Notice(NoticeKind.Warning, $"已释放 {ResourceText.Size(result.FreedBytes)}", $"{result.FailedFiles} 个文件正在使用，未能删除。")
         : new Notice(NoticeKind.Success, "游戏已卸载", $"已释放 {ResourceText.Size(result.FreedBytes)}。");
+
+    // 管理包体对话框里删完后的一行
+    public static string BundleRemoved(string displayName, UninstallResult result) =>
+        $"已删除“{displayName}”，释放 {ResourceText.Size(result.FreedBytes)}"
+        + (result.FailedFiles > 0 ? $"；{result.FailedFiles} 个文件正在使用，未能删除" : "");
 }

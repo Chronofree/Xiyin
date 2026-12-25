@@ -11,10 +11,14 @@ public enum GameEventKind
 {
     LaunchBegan,
     Started,
+
+    // 游戏自己重启，仍是同一局；Session 是重启前最后的状态
+    Restarted,
     Stopped,
     LaunchTimedOut,
 }
 
+// ProcessId：这一局最初的进程，游戏自动重启后不变
 public sealed record GameSession(
     int ProcessId,
     DateTimeOffset StartedAt,
@@ -31,8 +35,14 @@ public sealed class GameSessionTracker
 {
     public static readonly TimeSpan LaunchTimeout = TimeSpan.FromSeconds(60);
 
+    // 进程消失后等这么久才算结束：游戏内更新完会自动重启，进程 ID 会变
+    public static readonly TimeSpan RestartWait = TimeSpan.FromSeconds(10);
+
     private DateTimeOffset? _launchDeadline;
     private bool _checked;
+
+    // 正在跟踪的进程，重启后换成新的
+    private int _processId;
 
     public GameSession? Current { get; private set; }
 
@@ -75,9 +85,21 @@ public sealed class GameSessionTracker
 
         if (Current is { } session)
         {
-            if (processIds.Contains(session.ProcessId))
+            if (processIds.Contains(_processId))
             {
                 Current = session with { LastSeenAt = now };
+                return events;
+            }
+
+            if (now - session.LastSeenAt < RestartWait)
+            {
+                if (processIds.Count > 0)
+                {
+                    _processId = processIds.Min();
+                    Current = session with { LastSeenAt = now };
+                    events.Add(new GameEvent(GameEventKind.Restarted, session, now));
+                }
+
                 return events;
             }
 
@@ -87,9 +109,9 @@ public sealed class GameSessionTracker
 
         if (processIds.Count > 0)
         {
-            var processId = processIds.Min();
-            var startedAt = getStartTime(processId) is { } created && created <= now ? created : now;
-            Current = new GameSession(processId, startedAt, now, firstCheck, _launchDeadline is not null);
+            _processId = processIds.Min();
+            var startedAt = getStartTime(_processId) is { } created && created <= now ? created : now;
+            Current = new GameSession(_processId, startedAt, now, firstCheck, _launchDeadline is not null);
             _launchDeadline = null;
             events.Add(new GameEvent(GameEventKind.Started, Current, now));
         }

@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(sp => new XiyinDatabase(sp.GetRequiredService<DataPaths>().DatabasePath));
         services.AddSingleton(sp => new LifecycleNames(sp.GetRequiredService<DataPaths>().DataDirectory));
         services.AddSingleton<ICacheCleaner>(sp => new CacheCleaner(sp.GetRequiredService<DataPaths>()));
+        services.AddSingleton<ICacheAutoCleaner, CacheAutoCleaner>();
         services.AddSingleton<ISettingStore, SqliteSettingStore>();
         services.AddSingleton<IUninstallRegistry, WindowsUninstallRegistry>();
         services.AddSingleton<IGameProcessMonitor, GameProcessMonitor>();
@@ -75,7 +76,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICommunityLogin, CommunityLogin>();
         services.AddSingleton(sp => new CommunityImageCache(
             sp.GetRequiredService<HttpClient>(),
-            sp.GetRequiredService<DataPaths>().CommunityImageDirectory));
+            sp.GetRequiredService<DataPaths>().CommunityImageDirectory,
+            time: sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISignRecordStore, SqliteSignRecordStore>();
         services.AddSingleton<ISignSettings, SignSettings>();
         services.AddSingleton<ICommunitySignService, CommunitySignService>();
@@ -103,6 +105,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IOfficialWallpaperSource, OfficialWallpaperSource>();
         services.AddSingleton<IResourceIndexSource, ResourceIndexSource>();
         services.AddSingleton<IResourceCheckService, ResourceCheckService>();
+        services.AddSingleton<OnlineVersionWatcher>();
         services.AddSingleton<IResourceManifestSource, ResourceManifestSource>();
         services.AddSingleton<IResourceSettings, ResourceSettings>();
         services.AddSingleton(sp =>
@@ -119,6 +122,9 @@ public static class ServiceCollectionExtensions
             FileDownloader.CreateHttpClient(), throttle: sp.GetRequiredService<DownloadThrottle>()));
         services.AddSingleton<IResourceTaskRunner, ResourceTaskRunner>();
         services.AddSingleton<PausedTaskStore>();
+        services.AddSingleton<PendingDiscardStore>();
+        services.AddSingleton<StagedDownloads>();
+        services.AddSingleton<DownloadDiscarder>();
         services.AddSingleton<IAppReleaseSource>(sp => new GitHubReleaseSource(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IAppUpdateService>(sp => new AppUpdateService(
             sp.GetRequiredService<IAppReleaseSource>(),
@@ -133,33 +139,31 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IResourceUpdateService, ResourceUpdateService>();
         services.AddSingleton<IGameInstallRequests, GameInstallRequests>();
         services.AddSingleton<IGameInstallService, GameInstallService>();
+        services.AddSingleton<ResourceJobFactory>();
         services.AddSingleton<GameUninstallService>();
+        services.AddSingleton<BundleRemover>();
 
         // 后台进程用 ResourceTaskServer 执行任务，界面进程用 IResourceTaskClient 发指令
         services.AddSingleton(sp =>
         {
-            var repair = sp.GetRequiredService<IResourceRepairService>();
-            var update = sp.GetRequiredService<IResourceUpdateService>();
-            var install = sp.GetRequiredService<IGameInstallService>();
             var settings = sp.GetRequiredService<IResourceSettings>();
             var throttle = sp.GetRequiredService<DownloadThrottle>();
             return new ResourceTaskServer(
                 sp.GetRequiredService<LifecycleNames>().ResourcePipe,
                 sp.GetRequiredService<IResourceTaskRunner>(),
-                (operation, target) => operation switch
-                {
-                    ResourceOperation.Repair => repair.CreateJob(),
-                    ResourceOperation.Update => update.CreateUpdateJob(target),
-                    ResourceOperation.Predownload => update.CreatePredownloadJob(target),
-                    ResourceOperation.Install => install.CreateJob(),
-                    _ => throw new ArgumentOutOfRangeException(nameof(operation)),
-                },
+                sp.GetRequiredService<DownloadDiscarder>(),
+                sp.GetRequiredService<ResourceJobFactory>().Create,
                 () => throttle.Limit = settings.GetSpeedLimit() ?? 0,
                 sp.GetRequiredService<TimeProvider>());
         });
         services.AddSingleton<IResourceTaskClient>(sp => new ResourceTaskClient(
             sp.GetRequiredService<LifecycleNames>().ResourcePipe,
             sp.GetRequiredService<IResourceSettings>()));
+        services.AddSingleton(sp =>
+        {
+            var client = sp.GetRequiredService<IResourceTaskClient>();
+            return new ResourceCheckRetry(sp.GetRequiredService<IResourceCheckService>(), () => client.Current is not null);
+        });
         services.AddSingleton(sp => new WallpaperCache(
             sp.GetRequiredService<HttpClient>(),
             sp.GetRequiredService<DataPaths>().WallpaperCacheDirectory));

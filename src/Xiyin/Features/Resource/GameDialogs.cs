@@ -1,14 +1,14 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Xiyin.Controls;
 using Xiyin.Core.Game;
-using Xiyin.Core.Logging;
 using Xiyin.Core.Resource;
 using Xiyin.Services;
 
 namespace Xiyin.Features.Resource;
 
-// 安装游戏、管理包体、卸载游戏的对话框；资源管理页和主页共用
+// 安装游戏、管理包体（BundleDialog.cs）、卸载游戏的对话框；资源管理页和主页共用
 public static class GameDialogs
 {
     // 开始了安装任务时返回 true
@@ -18,10 +18,12 @@ public static class GameDialogs
         return await ShowAsync(dialog, root, theme) && dialog.Started;
     }
 
+    // 删除过包体时返回 true
     public static async Task<bool> ManageBundlesAsync(XamlRoot root, ElementTheme theme, GameInstallInfo info)
     {
         var dialog = new BundleDialog(info);
-        return await ShowAsync(dialog, root, theme) && dialog.Started;
+        await ShowAsync(dialog, root, theme);
+        return dialog.Removed;
     }
 
     // 预下载、更新前选模式；没有精简大小时不弹框，直接用全量；取消时返回 null
@@ -45,7 +47,7 @@ public static class GameDialogs
         var block = await Task.Run(() => service.Check(directory, taskRunning));
         if (UninstallText.Blocked(block) is { } reason)
         {
-            await ShowAsync(new ContentDialog { Title = "不能卸载", Content = reason, CloseButtonText = "知道了" }, root, theme);
+            await ShowAsync(new ContentDialog { Title = "不能卸载", Content = reason, CloseButtonText = "确定" }, root, theme);
             return null;
         }
 
@@ -53,21 +55,8 @@ public static class GameDialogs
         return await ShowAsync(dialog, root, theme) ? dialog.Result : null;
     }
 
-    private static async Task<bool> ShowAsync(ContentDialog dialog, XamlRoot root, ElementTheme theme)
-    {
-        dialog.XamlRoot = root;
-        dialog.RequestedTheme = theme;
-        dialog.Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
-        try
-        {
-            return await dialog.ShowAsync() == ContentDialogResult.Primary;
-        }
-        catch (Exception ex)
-        {
-            Log.Warning("资源", "对话框没能显示", ex);
-            return false;
-        }
-    }
+    private static async Task<bool> ShowAsync(ContentDialog dialog, XamlRoot root, ElementTheme theme) =>
+        await Dialogs.ShowAsync(dialog, root, theme, "资源") == ContentDialogResult.Primary;
 
     internal static TextBlock Label(string text) => new() { Text = text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
 
@@ -98,8 +87,8 @@ public sealed partial class InstallGameDialog : ContentDialog
     private readonly IFolderPicker _picker = App.Services.GetRequiredService<IFolderPicker>();
     private readonly ResourceTaskMonitor _monitor = App.Services.GetRequiredService<ResourceTaskMonitor>();
 
-    private readonly TextBox _path = new() { IsReadOnly = true, PlaceholderText = "选择一个文件夹" };
-    private readonly CheckBox _subfolder = new() { IsChecked = true, Content = $"在所选文件夹里新建“{GameDirectory.GameFolderName}”" };
+    private readonly TextBox _path = new() { IsReadOnly = true, PlaceholderText = "选择文件夹" };
+    private readonly CheckBox _subfolder = new() { IsChecked = true, Content = $"在所选文件夹中新建“{GameDirectory.GameFolderName}”" };
     private readonly TextBlock _target = GameDialogs.Note();
     private readonly StackPanel _bundles = new() { Spacing = 2 };
     private readonly ProgressRing _loading = GameDialogs.Loading();
@@ -164,7 +153,7 @@ public sealed partial class InstallGameDialog : ContentDialog
         _loading.Visibility = Visibility.Collapsed;
         if (index is null)
         {
-            GameDialogs.Show(_message, "没能获取游戏资源信息，请检查网络后重新打开。");
+            GameDialogs.Show(_message, "未能获取游戏资源信息，请检查网络后重新打开。");
             return;
         }
 
@@ -221,24 +210,24 @@ public sealed partial class InstallGameDialog : ContentDialog
         var resume = status == InstallTargetStatus.Resume;
         var problem = status switch
         {
-            InstallTargetStatus.Invalid => "不能直接装在磁盘根目录，请选择或新建一个文件夹。",
-            InstallTargetStatus.NotEmpty => "这个文件夹里已有其他文件。请换一个空文件夹，或勾选新建子文件夹。",
-            InstallTargetStatus.ExistingGame => "这里已经装有游戏，可以用“选择已安装的游戏”直接使用。",
+            InstallTargetStatus.Invalid => "不能安装在磁盘根目录，请选择或新建文件夹。",
+            InstallTargetStatus.NotEmpty => "该文件夹中已有其他文件，请选择空文件夹，或勾选新建子文件夹。",
+            InstallTargetStatus.ExistingGame => "该位置已安装游戏，可通过“选择已安装的游戏”直接使用。",
             _ => null,
         };
         if (problem is null && !resume && free is { } space && space < need)
         {
-            problem = "磁盘空间不足，请换一个磁盘。";
+            problem = "磁盘空间不足，请选择其他磁盘。";
         }
 
         if (problem is null && !_monitor.IsConnected)
         {
-            problem = "后台进程没有运行，稍后再试。";
+            problem = "后台进程未运行，请稍后重试。";
         }
 
         if (_release is not null)
         {
-            GameDialogs.Show(_message, problem ?? (resume ? "这里有上次没装完的文件，会接着下载。" : null),
+            GameDialogs.Show(_message, problem ?? (resume ? "检测到上次未完成的安装，将继续下载。" : null),
                 problem is null ? InfoBarSeverity.Informational : InfoBarSeverity.Warning);
         }
 
@@ -259,146 +248,7 @@ public sealed partial class InstallGameDialog : ContentDialog
             if (!Started)
             {
                 args.Cancel = true;
-                GameDialogs.Show(_message, "没能开始安装：已有任务在进行，或后台进程没有响应。");
-            }
-        }
-        finally
-        {
-            deferral.Complete();
-        }
-    }
-}
-
-// 管理包体：在已安装的游戏上追加别的包体，共用的资源不重复下载
-public sealed partial class BundleDialog : ContentDialog
-{
-    private readonly IResourceIndexSource _index = App.Services.GetRequiredService<IResourceIndexSource>();
-    private readonly IGameInstallRequests _requests = App.Services.GetRequiredService<IGameInstallRequests>();
-    private readonly ResourceTaskMonitor _monitor = App.Services.GetRequiredService<ResourceTaskMonitor>();
-
-    private readonly GameInstallInfo _info;
-    private readonly List<ResourceBundle> _installed;
-    private readonly StackPanel _bundles = new() { Spacing = 2 };
-    private readonly ProgressRing _loading = GameDialogs.Loading();
-    private readonly TextBlock _space = GameDialogs.Note();
-    private readonly InfoBar _message = GameDialogs.Message();
-    private readonly List<(CheckBox Box, BundleOption Option)> _options = [];
-
-    private ResourceRelease? _release;
-    private bool _versionMatches;
-    private List<string> _selected = [];
-
-    public bool Started { get; private set; }
-
-    public BundleDialog(GameInstallInfo info)
-    {
-        _info = info;
-        _installed = info.Bundles.Where(b => b.Version is not null).ToList();
-        Title = "管理包体";
-        PrimaryButtonText = "下载";
-        CloseButtonText = "取消";
-        DefaultButton = ContentDialogButton.Primary;
-        IsPrimaryButtonEnabled = false;
-
-        Content = new StackPanel
-        {
-            MinWidth = 420,
-            Spacing = 8,
-            Children =
-            {
-                GameDialogs.Note("不同包体共用一部分资源，追加时只下载缺少的部分。启动时使用哪个包体可以在设置里选择。"),
-                _loading,
-                _bundles,
-                _space,
-                _message,
-            },
-        };
-
-        Opened += async (_, _) => await LoadAsync();
-        PrimaryButtonClick += OnPrimaryButtonClick;
-    }
-
-    private async Task LoadAsync()
-    {
-        var index = await Task.Run(() => _index.GetAsync());
-        _loading.IsActive = false;
-        _loading.Visibility = Visibility.Collapsed;
-        if (index is null)
-        {
-            GameDialogs.Show(_message, "没能获取游戏资源信息，请检查网络后重新打开。");
-            return;
-        }
-
-        _release = index.Current;
-        var installed = InstalledPacks.Resolve(_release, _installed);
-        _versionMatches = installed is not null
-            && installed.Packs.All(p => string.Equals(p.Version, installed.LocalVersionOf(p), StringComparison.OrdinalIgnoreCase));
-
-        foreach (var option in GameInstallPlanner.Options(_release, _installed))
-        {
-            var box = new CheckBox
-            {
-                Content = option.Installed ? $"{option.DisplayName} · 已安装" : $"{option.DisplayName} · 约 {ResourceText.Size(option.Size)}",
-                IsChecked = option.Installed,
-                IsEnabled = !option.Installed && _versionMatches,
-            };
-            box.Click += (_, _) => Update();
-            _options.Add((box, option));
-            _bundles.Children.Add(box);
-        }
-
-        Update();
-    }
-
-    private void Update()
-    {
-        if (_release is null)
-        {
-            return;
-        }
-
-        _selected = _options.Where(o => !o.Option.Installed && o.Box.IsChecked == true).Select(o => o.Option.Name).ToList();
-        var need = GameInstallPlanner.DownloadSize(_release, _selected, _installed);
-        var free = DiskSpace.FreeBytes(_info.Directory);
-        _space.Text = _selected.Count == 0 ? ""
-            : free is { } bytes ? $"需要约 {ResourceText.Size(need)} · 磁盘剩余 {ResourceText.Size(bytes)}"
-            : $"需要约 {ResourceText.Size(need)}";
-
-        string? problem = null;
-        var severity = InfoBarSeverity.Warning;
-        if (!_versionMatches)
-        {
-            problem = "本机游戏不是最新版本，请先更新游戏再添加包体。";
-        }
-        else if (_options.All(o => o.Option.Installed))
-        {
-            problem = "已安装全部包体。";
-            severity = InfoBarSeverity.Informational;
-        }
-        else if (free is { } space && space < need)
-        {
-            problem = "磁盘空间不足。";
-        }
-        else if (!_monitor.IsConnected)
-        {
-            problem = "后台进程没有运行，稍后再试。";
-        }
-
-        GameDialogs.Show(_message, problem, severity);
-        IsPrimaryButtonEnabled = _selected.Count > 0 && problem is null;
-    }
-
-    private async void OnPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
-    {
-        var deferral = args.GetDeferral();
-        try
-        {
-            _requests.Set(new GameInstallRequest(_info.Directory, _selected));
-            Started = await _monitor.StartAsync(ResourceOperation.Install, null);
-            if (!Started)
-            {
-                args.Cancel = true;
-                GameDialogs.Show(_message, "没能开始下载：已有任务在进行，或后台进程没有响应。");
+                GameDialogs.Show(_message, "未能开始安装：已有任务正在进行，或后台进程未响应。");
             }
         }
         finally
@@ -439,7 +289,7 @@ public sealed partial class UninstallGameDialog : ContentDialog
             Spacing = 8,
             Children =
             {
-                new TextBlock { Text = "会删除下面这个文件夹里的游戏文件，删除后不能恢复。", TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "将删除以下文件夹中的游戏文件，删除后无法恢复。", TextWrapping = TextWrapping.Wrap },
                 new TextBlock { Text = directory, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
                 _keep,
                 _size,

@@ -189,7 +189,8 @@ public sealed class ThemeService(IAppearanceSettings settings)
         var dark = theme == DarkKey;
         var surfaces = SurfacePalette.For(accent, dark);
 
-        SetBrushColor(theme, "XiyinFloatingBrush", ToColor(surfaces.Floating, dark ? (byte)0xF0 : (byte)0xF5));
+        var alpha = dark ? (byte)0xF0 : (byte)0xF5;
+        SetGradientColors(theme, "XiyinFloatingBrush", ToColor(surfaces.FloatingTop, alpha), ToColor(surfaces.FloatingBottom, alpha));
         SetBrushColor(theme, "XiyinMenuBrush", ToColor(surfaces.Menu, dark ? (byte)0xF5 : (byte)0xFA));
     }
 

@@ -97,7 +97,7 @@ public sealed class HomeResourcePlannerTests
 
         var failed = Plan(Check(ResourceCheckState.PredownloadAvailable), Job(ResourceOperation.Predownload, ResourceTaskStatus.Failed));
         Assert.Equal(HomeResourceButton.Predownloading, failed.Button);
-        Assert.Equal("预下载出错", failed.ButtonText);
+        Assert.Equal("预下载失败", failed.ButtonText);
         Assert.EndsWith("点击重试", failed.ButtonToolTip);
     }
 

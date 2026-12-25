@@ -200,7 +200,7 @@ public sealed partial class SignViewModel(
         NoticeRaised?.Invoke(this, result.Outcome switch
         {
             RoleSignOutcome.Signed => new Notice(NoticeKind.Success, "签到成功", $"{account.RoleName} 今天已签到。"),
-            RoleSignOutcome.AlreadySigned => new Notice(NoticeKind.Info, "今天已签到", $"{account.RoleName} 今天已经签过了。"),
+            RoleSignOutcome.AlreadySigned => new Notice(NoticeKind.Info, "今天已签到", $"{account.RoleName} 今天已签到。"),
             RoleSignOutcome.LoginExpired => new Notice(NoticeKind.Error, "登录已失效", "请重新登录后再签到。"),
             _ => new Notice(NoticeKind.Error, "签到失败", result.Message + "。"),
         });

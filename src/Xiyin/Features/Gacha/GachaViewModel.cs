@@ -40,6 +40,12 @@ public sealed partial class GachaViewModel(
 
     public event EventHandler<Notice>? NoticeRaised;
 
+    // 提示条出现时触发
+    public event EventHandler<Notice>? BannerRaised;
+
+    // 选中的卡池和详情都换好之后触发，页面这时播放动画
+    public event EventHandler? DetailShown;
+
     private GachaCatalog Catalog => catalogProvider.Catalog;
 
     private LoadingGate Loading => _loadingGate ??= new LoadingGate(time);
@@ -185,7 +191,7 @@ public sealed partial class GachaViewModel(
     public partial string BannerText { get; set; } = "";
 
     [ObservableProperty]
-    public partial string BannerKindName { get; set; } = "BannerWarning";
+    public partial bool IsBannerError { get; set; }
 
     [ObservableProperty]
     public partial bool HasBannerAction { get; set; }
@@ -356,9 +362,10 @@ public sealed partial class GachaViewModel(
     {
         BannerTitle = notice.Title;
         BannerText = notice.Text;
-        BannerKindName = notice.Kind == NoticeKind.Error ? "BannerError" : "BannerWarning";
+        IsBannerError = notice.Kind == NoticeKind.Error;
         HasBannerAction = withAction;
         BannerVisible = true;
+        BannerRaised?.Invoke(this, notice);
     }
 
     private void HideBanner() => BannerVisible = false;
@@ -398,6 +405,11 @@ public sealed partial class GachaViewModel(
 
     public void SelectPool(PoolCardItem item)
     {
+        if (item.IsSelected)
+        {
+            return;
+        }
+
         _selectedPoolType = item.Type;
         ApplySelection();
     }
@@ -551,8 +563,9 @@ public sealed partial class GachaViewModel(
         UpAverageText = GachaText.Average(stats.AveragePullsPerUp);
         WinRateText = GachaText.WinRate(stats.FiftyFiftyWon, stats.FiftyFiftyLost);
         WinRateTooltip = GachaText.WinRateDetail(stats.FiftyFiftyWon, stats.FiftyFiftyLost);
-        FiveStarRows = FiveStarRow.Build(stats, DateTimeOffset.Now);
+        FiveStarRows = FiveStarRow.Build(stats, DateTimeOffset.Now, FiveStarRows);
         LoadIcons(FiveStarRows);
+        DetailShown?.Invoke(this, EventArgs.Empty);
     }
 
     private void LoadIcons(IEnumerable<FiveStarRow> rows)

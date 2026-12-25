@@ -285,6 +285,131 @@ public sealed class FileDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task 要下载的够多_先测速_不用连不上的节点()
+    {
+        _server.FailingHosts.Add("a.example");
+        var downloader = new FileDownloader(new HttpClient(_server), delay: (span, _) =>
+        {
+            _delays.Add(span);
+            return Task.CompletedTask;
+        }, probeThreshold: 1);
+
+        await downloader.DownloadAllAsync([_smallFile], BaseUrl, _cdns, _root, NewProgress(_small.Length), default);
+
+        Assert.Equal(_small, File.ReadAllBytes(TargetOf(_smallFile)));
+        Assert.Equal("https://b.example/", _cdns.Current);
+        Assert.Empty(_delays);
+        Assert.Single(_server.Requests, r => r.Url.StartsWith("https://a.example/", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 节点变慢_从断开的位置换节点接着下(bool chunked)
+    {
+        const int buffer = 256 * 1024;
+        var data = Bytes(8 * buffer, 9);
+        var file = new ResourceFile(
+            "Client/slow.pak", Md5(data), data.Length, chunked ? [new FileChunk(0, data.Length - 1, Md5(data))] : []);
+        Serve(file, data);
+
+        // 第一个节点每 4 秒才给一次数据
+        var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+        _server.Reading = host => time.Now += host == "a.example" ? TimeSpan.FromSeconds(4) : TimeSpan.Zero;
+        var pool = new CdnPool(Cdns, time);
+        pool.Rank([new CdnSpeed(Cdns[0], 20_000_000), new CdnSpeed(Cdns[1], 10_000_000)]);
+        var progress = NewProgress(data.Length);
+
+        await Create().DownloadAsync(file, BaseUrl, pool, TargetOf(file), progress, default);
+
+        Assert.Equal(data, File.ReadAllBytes(TargetOf(file)));
+        Assert.Equal(data.Length, progress.DoneBytes);
+        Assert.Equal(Cdns[1], pool.Current);
+        Assert.Equal(2, _server.Requests.Count);
+        Assert.Equal(6 * buffer, _server.Requests[1].Range!.Ranges.Single().From);
+        Assert.Empty(_delays);
+    }
+
+    private const int BlockSize = 256 * 1024;
+
+    // 8 份，每份是下载器一次读取的量；分块时每块 4 份。下载完 6 份后暂停
+    private async Task<(ResourceFile File, byte[] Data)> PauseAfterSixAsync(bool chunked)
+    {
+        var data = Bytes(8 * BlockSize, 9);
+        const int half = 4 * BlockSize;
+        var file = new ResourceFile("Client/pause.pak", Md5(data), data.Length, chunked
+            ? [new FileChunk(0, half - 1, Md5(data[..half])), new FileChunk(half, data.Length - 1, Md5(data[half..]))]
+            : []);
+        Serve(file, data);
+        using var pause = new CancellationTokenSource();
+        var reads = 0;
+        _server.Reading = _ =>
+        {
+            if (++reads == 7)
+            {
+                pause.Cancel();
+            }
+        };
+        var progress = NewProgress(data.Length);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Create().DownloadAllAsync([file], BaseUrl, _cdns, _root, progress, pause.Token));
+
+        Assert.Equal(6 * BlockSize, progress.DoneBytes);
+        _server.Reading = null;
+        _server.Requests.Clear();
+        return (file, data);
+    }
+
+    private async Task<TransferProgress> ContinueAsync(ResourceFile file)
+    {
+        var downloader = Create();
+        var resume = new DownloadResume();
+        var existing = await downloader.InspectAsync([file], _root, resume, NewProgress(file.Size), default);
+        Assert.Equal(6 * BlockSize, existing);
+
+        var progress = NewProgress(file.Size);
+        progress.AddExisting(existing);
+        await downloader.DownloadAllAsync([file], BaseUrl, _cdns, _root, progress, default, resume: resume);
+        return progress;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 暂停_进度不变_继续时从断开的位置接着下(bool chunked)
+    {
+        var (file, data) = await PauseAfterSixAsync(chunked);
+
+        var progress = await ContinueAsync(file);
+
+        Assert.Equal(data, File.ReadAllBytes(TargetOf(file)));
+        Assert.Equal(6 * BlockSize, Assert.Single(_server.Requests).Range!.Ranges.Single().From);
+        Assert.Equal(data.Length, progress.DoneBytes);
+        Assert.Equal(TargetOf(file), Assert.Single(Directory.GetFiles(Path.GetDirectoryName(TargetOf(file))!, "pause.pak*")));
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 4)]
+    public async Task 暂停后已下载的部分坏了_这一块重新下载(bool chunked, int blockStart)
+    {
+        var (file, data) = await PauseAfterSixAsync(chunked);
+        using (var part = File.OpenWrite(TargetOf(file) + FileDownloader.PartSuffix))
+        {
+            part.Position = blockStart * BlockSize;
+            part.WriteByte((byte)(data[blockStart * BlockSize] ^ 0xFF));
+        }
+
+        var progress = await ContinueAsync(file);
+
+        Assert.Equal(data, File.ReadAllBytes(TargetOf(file)));
+        Assert.Equal(2, _server.Requests.Count);
+        Assert.Equal(chunked ? (long?)(blockStart * BlockSize) : null, _server.Requests[1].Range?.Ranges.Single().From);
+        Assert.Equal(data.Length, progress.DoneBytes);
+    }
+
+    [Fact]
     public async Task 批量下载_全部完成_进度合计()
     {
         var files = new List<ResourceFile>();

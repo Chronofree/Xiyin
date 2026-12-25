@@ -67,7 +67,7 @@ public static class GachaText
 
     public static string PoolHint(GachaPoolStats stats) =>
         stats.NextIsGuaranteed ? "下次必出 UP"
-        : stats.FiveStarCount == 0 ? "还没有五星"
+        : stats.FiveStarCount == 0 ? "暂无五星"
         : $"五星 {stats.FiveStarCount} 个";
 
     public static string Progress(int? completedPools, GachaCatalog catalog)

@@ -2,6 +2,7 @@
 using Windows.Graphics.Imaging;
 using Windows.Media.Editing;
 using Windows.Storage;
+using Xiyin.Core.Common;
 using Xiyin.Core.Logging;
 using Xiyin.Core.Storage;
 using Xiyin.Core.Theming;
@@ -11,7 +12,7 @@ namespace Xiyin.Services;
 
 /// <summary>
 /// 壁纸服务：决定显示哪张静态图、播放哪个视频；下载官方当期壁纸，取自选视频的第一帧。
-/// 显示规则在 Core 的 WallpaperSelector 里（design.md 第 7 节），这里只负责准备文件、发出事件
+/// 显示规则在 Core 的 WallpaperSelector 里，这里只负责准备文件、发出事件
 /// </summary>
 public sealed class WallpaperService(
     IWallpaperSettings settings,
@@ -122,12 +123,10 @@ public sealed class WallpaperService(
             return;
         }
 
-        // 换期后只保留当期的两个文件。
-        cache.DeleteAllExcept(new[] { current.ImageUrl, current.VideoUrl }.OfType<string>().ToArray());
-
         var video = current.VideoUrl is { } videoUrl ? cache.TryGetCached(videoUrl) : null;
         var slogan = current.SloganUrl is { } sloganUrl ? SloganCache.TryGetCached(sloganUrl) : null;
         Show(options, image, video, customFrame: null, slogan);
+        DeleteOldFiles(current);
 
         if (slogan is null && current.SloganUrl is { } missing)
         {
@@ -168,14 +167,21 @@ public sealed class WallpaperService(
 
             Log.Info("壁纸", $"视频已下载，{new FileInfo(video).Length / 1024 / 1024.0:0.0} MB，用时 {watch.ElapsedMilliseconds} 毫秒");
             Show(options, image, video, customFrame: null, slogan);
+
+            // 刚换显示时旧视频可能还没放开，这时再删一次
+            DeleteOldFiles(current);
         }
     }
+
+    // 换期后只保留当期的第一帧和视频
+    private void DeleteOldFiles(OfficialWallpaper current) =>
+        cache.DeleteAllExcept(new[] { current.ImageUrl, current.VideoUrl }.OfType<string>().ToArray());
 
     // 过一会儿再取一次；期间换了壁纸设置就不再重试
     private void RetryLater(int version, int failures)
     {
         var next = failures + 1;
-        if (WallpaperRetry.DelayAfter(next) is not { } delay)
+        if (RetryDelays.After(next) is not { } delay)
         {
             Log.Warning("壁纸", "多次没取到官方壁纸，等下次启动再试");
             return;

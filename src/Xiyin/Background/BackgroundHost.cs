@@ -22,6 +22,10 @@ public static class BackgroundHost
     // 资源任务停止后等这么久，再整理一次内存
     private static readonly TimeSpan ResourceReleaseDelay = TimeSpan.FromSeconds(10);
 
+    // 启动后过一会儿检查一次缓存，之后每小时看一次有没有到时间
+    private static readonly TimeSpan CacheCleanDelay = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan CacheCleanInterval = TimeSpan.FromHours(1);
+
     // 退出时等任务暂停的最长时间
     private static readonly TimeSpan ResourcePauseWait = TimeSpan.FromSeconds(15);
 
@@ -147,15 +151,29 @@ public static class BackgroundHost
         releaseTimer.Tick += (_, _) => ReleaseMemory();
         resources.Changed += () => queue.TryEnqueue(UpdateTip);
         RestorePausedTask(services, resources);
+        var discarder = services.GetRequiredService<DownloadDiscarder>();
+        discarder.Start();
         resourceServer.Start();
+
+        var cacheCleaner = services.GetRequiredService<ICacheAutoCleaner>();
+        var cacheTimer = queue.CreateTimer();
+        cacheTimer.Interval = CacheCleanDelay;
+        cacheTimer.Tick += (_, _) =>
+        {
+            cacheTimer.Interval = CacheCleanInterval;
+            _ = Task.Run(() => CleanCache(cacheCleaner));
+        };
+        cacheTimer.Start();
 
         Log.Info("后台", "已启动");
         queue.RunEventLoop();
 
+        cacheTimer.Stop();
         tipTimer.Stop();
         releaseTimer.Stop();
         resourceServer.Dispose();
         StopResourceTask(resources);
+        discarder.DeleteOnExit();
         services.GetRequiredService<PausedTaskStore>().Save(resources.Current);
         signTimer.Stop();
         playTime.SaveCurrent();
@@ -186,21 +204,31 @@ public static class BackgroundHost
         }
     }
 
-    // 上次退出时暂停着的预下载或更新，恢复成“已暂停”，点继续时重新执行
+    // 上次退出时暂停着的任务，恢复成“已暂停”，点继续时重新执行
     private static void RestorePausedTask(IServiceProvider services, IResourceTaskRunner resources)
     {
         var store = services.GetRequiredService<PausedTaskStore>();
-        if (store.Take() is not { } task || !task.IsCurrent(services.GetRequiredService<IGameInstallStore>().Get()))
+        if (store.Take() is not { } task
+            || !task.IsCurrent(services.GetRequiredService<IGameInstallStore>().Get(), services.GetRequiredService<StagedDownloads>()))
         {
             return;
         }
 
-        var update = services.GetRequiredService<IResourceUpdateService>();
-        var job = task.Operation == ResourceOperation.Predownload
-            ? update.CreatePredownloadJob(task.TargetVersion)
-            : update.CreateUpdateJob(task.TargetVersion);
+        var job = services.GetRequiredService<ResourceJobFactory>().Create(task.Operation, task.TargetVersion);
         resources.Restore(job, task.Stage, task.DoneBytes, task.TotalBytes);
-        Log.Info("资源", $"已恢复上次暂停的 {task.Operation} {task.TargetVersion}");
+        Log.Info("资源", $"已恢复上次暂停的 {task.Operation} {task.TargetVersion}".TrimEnd());
+    }
+
+    private static void CleanCache(ICacheAutoCleaner cleaner)
+    {
+        try
+        {
+            cleaner.RunIfDue();
+        }
+        catch (Exception e)
+        {
+            Log.Warning("缓存", "自动清理出错", e);
+        }
     }
 
     private static async void RunSign(Func<Task> run)

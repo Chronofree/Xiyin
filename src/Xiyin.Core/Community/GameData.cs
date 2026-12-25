@@ -1,8 +1,10 @@
 ﻿using System.Text.Json;
+using Xiyin.Core.Common;
 
 namespace Xiyin.Core.Community;
 
-public sealed record DailyItem(string Name, int Current, int Total, DateTimeOffset? ResetAt);
+// ImageUrl：官方图标的地址，没有时为 null
+public sealed record DailyItem(string Name, int Current, int Total, DateTimeOffset? ResetAt, string? ImageUrl = null);
 
 public sealed record DailyData(
     DateTimeOffset ServerTime,
@@ -36,7 +38,7 @@ public static class GameDataParser
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || Long(root, "serverTime") is not { } serverTime)
+            if (root.ValueKind != JsonValueKind.Object || root.ReadLong("serverTime") is not { } serverTime)
             {
                 return null;
             }
@@ -82,10 +84,10 @@ public static class GameDataParser
             }
 
             return new BaseData(
-                Int(root, "level") ?? 0,
-                Int(root, "worldLevel") ?? 0,
-                Int(root, "activeDays") ?? 0,
-                Int(root, "achievementCount") ?? 0,
+                root.ReadInt("level") ?? 0,
+                root.ReadInt("worldLevel") ?? 0,
+                root.ReadInt("activeDays") ?? 0,
+                root.ReadInt("achievementCount") ?? 0,
                 Boxes(root, "treasureBoxList"),
                 Boxes(root, "phantomBoxList"));
         }
@@ -105,15 +107,24 @@ public static class GameDataParser
             return null;
         }
 
-        DateTimeOffset? reset = Long(element, "refreshTimeStamp") is { } seconds && seconds > 0
+        DateTimeOffset? reset = element.ReadLong("refreshTimeStamp") is { } seconds && seconds > 0
             ? DateTimeOffset.FromUnixTimeSeconds(seconds)
             : null;
         return new DailyItem(
             element.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "",
-            Int(element, "cur") ?? 0,
-            Int(element, "total") ?? 0,
-            reset);
+            element.ReadInt("cur") ?? 0,
+            element.ReadInt("total") ?? 0,
+            reset,
+            Image(element));
     }
+
+    private static string? Image(JsonElement element) =>
+        element.TryGetProperty("img", out var value)
+        && value.ValueKind == JsonValueKind.String
+        && value.GetString() is { } url
+        && CommunityImageCache.IsSupported(url)
+            ? url
+            : null;
 
     private static IReadOnlyList<BoxCount> Boxes(JsonElement parent, string name)
     {
@@ -126,19 +137,9 @@ public static class GameDataParser
             .Where(e => e.ValueKind == JsonValueKind.Object)
             .Select(e => new BoxCount(
                 e.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "",
-                Int(e, "num") ?? 0))
+                e.ReadInt("num") ?? 0))
             .ToList();
     }
-
-    private static int? Int(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
-            ? number
-            : null;
-
-    private static long? Long(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number)
-            ? number
-            : null;
 }
 
 public static class StaminaEstimate

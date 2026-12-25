@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Xiyin.Controls;
 using Xiyin.Core.AppUpdate;
 using Xiyin.Core.Logging;
 using Xiyin.Core.Resource;
@@ -118,9 +119,9 @@ public sealed class AppUpdateCoordinator(
     // 不能自动安装的原因；可以时为 null
     public static string? Blocker(AppRelease release) =>
         release.Package?.Sha256 is null
-            ? "这个版本没有可以自动安装的更新包，请到下载页面手动下载。"
+            ? "此版本没有可自动安装的更新包，请到下载页面手动下载。"
             : !AppUpdateInstaller.CanWrite(AppContext.BaseDirectory)
-                ? "汐音所在的文件夹不能写入，无法自动更新，请到下载页面手动下载。"
+                ? "汐音所在的文件夹无法写入，不能自动更新，请到下载页面手动下载。"
                 : null;
 
     public async Task<string> DownloadAsync(AppRelease release, IProgress<long> progress, CancellationToken cancellationToken)
@@ -176,14 +177,12 @@ public sealed class AppUpdateCoordinator(
     private async Task ShowNotesAsync(AppUpdateNotes notes)
     {
         var version = AppVersions.Display(notes.Version);
-        var dialog = new ContentDialog
-        {
-            Title = $"已更新到 {version}",
-            Content = AppUpdateDialog.NotesView(notes.Notes),
-            PrimaryButtonText = "在网页上查看",
-            CloseButtonText = "知道了",
-            DefaultButton = ContentDialogButton.Close,
-        };
+        var dialog = Dialogs.Create(
+            $"已更新到 {version}",
+            AppUpdateDialog.NotesView(notes.Notes),
+            "在网页上查看",
+            "确定",
+            ContentDialogButton.Close);
         if (await ShowAsync(dialog) == ContentDialogResult.Primary)
         {
             OpenPage($"{GitHubReleaseSource.ReleasesPage}/tag/v{version}");
@@ -192,14 +191,12 @@ public sealed class AppUpdateCoordinator(
 
     private async Task ShowFailedAsync()
     {
-        var dialog = new ContentDialog
-        {
-            Title = "更新没有完成",
-            Content = $"已恢复到 {AppVersions.Display(updates.Current)}。可以稍后再试，或到下载页面手动下载。",
-            PrimaryButtonText = "打开下载页面",
-            CloseButtonText = "知道了",
-            DefaultButton = ContentDialogButton.Close,
-        };
+        var dialog = Dialogs.Create(
+            "更新未完成",
+            $"已恢复到 {AppVersions.Display(updates.Current)}。可以稍后再试，或到下载页面手动下载。",
+            "打开下载页面",
+            "确定",
+            ContentDialogButton.Close);
         if (await ShowAsync(dialog) == ContentDialogResult.Primary)
         {
             OpenPage(null);
@@ -208,23 +205,15 @@ public sealed class AppUpdateCoordinator(
 
     private async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
     {
-        if (_root?.XamlRoot is not { } xamlRoot || _dialogOpen)
+        if (_root is not { XamlRoot: not null } root || _dialogOpen)
         {
             return ContentDialogResult.None;
         }
 
-        dialog.XamlRoot = xamlRoot;
-        dialog.RequestedTheme = _root.ActualTheme;
-        dialog.Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
         _dialogOpen = true;
         try
         {
-            return await dialog.ShowAsync();
-        }
-        catch (Exception e)
-        {
-            Log.Warning("更新", "对话框没能显示", e);
-            return ContentDialogResult.None;
+            return await Dialogs.ShowAsync(dialog, root, "更新");
         }
         finally
         {
