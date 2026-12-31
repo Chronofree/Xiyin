@@ -174,6 +174,27 @@ public sealed class GachaMessagesTests
     }
 
     [Fact]
+    public void 导入_数据表格不对_写明原因()
+    {
+        var parse = GachaExchangeParseResult.Fail(GachaExchangeError.InvalidSheet, detail: "第 5 行：时间和记录编号对不上");
+
+        var notice = GachaMessages.For(new GachaImportOutcome(GachaImportKind.Invalid, [], Parse: parse));
+
+        Assert.Equal("第 5 行：时间和记录编号对不上。未导入任何记录。", notice.Text);
+    }
+
+    [Fact]
+    public void 无关的文件_写明原因和该选什么()
+    {
+        var notice = GachaMessages.For(new GachaFileCheck(GachaFileKind.Unknown, "文件中没有鸣潮的抽卡记录"))!;
+
+        Assert.Equal(NoticeKind.Warning, notice.Kind);
+        Assert.Equal("无法导入这个文件", notice.Title);
+        Assert.Equal("文件中没有鸣潮的抽卡记录。请选择“导出…”保存的 JSON 或表格，或者填好的补全模板。", notice.Text);
+        Assert.Null(GachaMessages.For(new GachaFileCheck(GachaFileKind.Data)));
+    }
+
+    [Fact]
     public void 导入_不是JSON()
     {
         var parse = GachaExchangeParseResult.Fail(GachaExchangeError.InvalidJson);
@@ -184,11 +205,117 @@ public sealed class GachaMessagesTests
     }
 
     [Fact]
+    public void 导入_补全的记录由官方代替_写明条数()
+    {
+        var removed = GachaRecordIds.Assign("100000001", 1, [GachaSamples.Item("2026-11-12 11:16:30"), GachaSamples.Item("2026-11-12 11:16:22")]);
+
+        var notice = GachaMessages.For(Imported(added: 2) with { Adjustment = new GachaAdjustment(removed, []) });
+
+        Assert.Equal(NoticeKind.Success, notice.Kind);
+        Assert.EndsWith("2 条补全的记录已由官方记录代替。", notice.Text);
+    }
+
+    [Fact]
+    public void 导入_有可能重复或日期写错的_改成警告()
+    {
+        var adjustment = new GachaAdjustment([], []) { Dropped = ["长离"], Suspects = ["忌炎"] };
+
+        var notice = GachaMessages.For(Imported(added: 2) with { Adjustment = adjustment });
+
+        Assert.Equal(NoticeKind.Warning, notice.Kind);
+        Assert.Contains("“长离”不在官方记录里", notice.Text);
+        Assert.Contains("“忌炎”在相近的日期", notice.Text);
+    }
+
+    [Fact]
+    public void 导入_本机已有补全的记录_写明没有导入的条数()
+    {
+        var notice = GachaMessages.For(Imported(added: 0) with { SkippedCompleted = 40 });
+
+        Assert.Contains("另有 40 条补全的记录没有导入", notice.Text);
+    }
+
+    [Fact]
+    public void 导入表格_写明行号和原因()
+    {
+        Assert.Equal("第 12 行：没有填写名称。", GachaMessages.Describe(new GachaSheetProblem(12, "没有填写名称")));
+        Assert.Equal("表格是空的。", GachaMessages.Describe(new GachaSheetProblem(0, "表格是空的")));
+    }
+
+    [Fact]
+    public void 导入表格_确认时写明抽数变化和补了几条()
+    {
+        var time = new DateTimeOffset(2024, 6, 1, 0, 0, 1, GachaRecordIds.ServerOffset);
+        var record = new GachaRecord("100000001", GachaRecordIds.ForCompleted(time, 1, 1), 1, time, "1404", "忌炎", "角色", 5, 1);
+
+        Assert.EndsWith("角色活动唤取 · 忌炎 · 第 40 抽，前面补 39 条", GachaMessages.Describe(new GachaCompletionChange(record, null, 40, 39), Catalog));
+        Assert.EndsWith("忌炎 · 第 12 抽 → 第 63 抽，前面补 51 条", GachaMessages.Describe(new GachaCompletionChange(record, 12, 63, 51), Catalog));
+    }
+
+    [Fact]
+    public void 导入表格_可以导入时没有提示_由确认框说明()
+    {
+        Assert.Null(GachaMessages.For(new GachaCompletionPlan(GachaCompletionKind.Ready, "100000001", [])));
+    }
+
+    [Fact]
     public void 删除_写明账号和条数()
     {
         var notice = GachaMessages.For(new GachaDeleteOutcome("100000001", 1034, LinkCleared: true));
 
         Assert.Equal("UID 100***001 的 1,034 条抽卡记录已删除。", notice.Text);
+    }
+
+    [Fact]
+    public void 复制链接_有效时不提示()
+    {
+        Assert.Null(GachaMessages.For(new GachaLinkCheck(GachaSamples.Link)));
+    }
+
+    [Theory]
+    [InlineData(GachaUpdateKind.NeedOpenRecord, false, "未找到唤取记录链接")]
+    [InlineData(GachaUpdateKind.NeedOpenRecord, true, "链接已失效")]
+    [InlineData(GachaUpdateKind.LoggingDisabled, false, "游戏日志已关闭")]
+    [InlineData(GachaUpdateKind.LogUnreadable, false, "暂时无法读取游戏日志")]
+    [InlineData(GachaUpdateKind.NoGameDirectory, false, "未找到游戏目录")]
+    public void 复制链接_要用户处理的问题(GachaUpdateKind problem, bool expired, string title)
+    {
+        var notice = GachaMessages.For(new GachaLinkCheck(null, problem, expired))!;
+
+        Assert.Equal(NoticeKind.Warning, notice.Kind);
+        Assert.Equal(title, notice.Title);
+    }
+
+    [Fact]
+    public void 复制链接_保存的链接过期时先说明()
+    {
+        var notice = GachaMessages.For(new GachaLinkCheck(null, GachaUpdateKind.LoggingDisabled, Expired: true))!;
+
+        Assert.StartsWith("上次保存的链接已过期。", notice.Text);
+    }
+
+    [Fact]
+    public void 复制链接_没能确认是否有效()
+    {
+        var notice = GachaMessages.For(new GachaLinkCheck(null, Failure: GachaApiResult.Fail(GachaApiStatus.HttpError, 502)))!;
+
+        Assert.Equal("未能确认链接是否有效", notice.Title);
+        Assert.Contains("HTTP 502", notice.Text);
+    }
+
+    [Fact]
+    public void 复制链接_不是当前账号时写明_UID遮住()
+    {
+        Assert.Equal(
+            "此链接属于 UID 100***002，当前选中的是 UID 100***001。",
+            GachaMessages.CopyLinkMismatch("100000002", "100000001"));
+    }
+
+    [Fact]
+    public void 复制链接_不是当前账号时_不写你的()
+    {
+        Assert.Contains("你的 UID 和查询凭证", GachaMessages.CopyLinkWarning(otherAccount: false));
+        Assert.DoesNotContain("你的", GachaMessages.CopyLinkWarning(otherAccount: true));
     }
 
     private static GachaImportOutcome Imported(int added) =>

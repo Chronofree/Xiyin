@@ -144,11 +144,27 @@ public sealed partial class HomeViewModel
     // 距上次检查超过 30 分钟才检查；有任务时不检查
     private async Task CheckResourcesIfStaleAsync()
     {
-        if (resources.Current is not null || !checks.NeedsCheck(ResourceCheckService.HomeInterval))
+        if (!await SyncGameInfoAsync() && resources.Current is null && checks.NeedsCheck(ResourceCheckService.HomeInterval))
         {
-            return;
+            await CheckResourcesAsync();
+        }
+    }
+
+    // 在别处更新过游戏时，重新读取版本并检查更新，返回有没有变化；有任务时不读
+    private async Task<bool> SyncGameInfoAsync()
+    {
+        if (resources.Current is not null || !await Task.Run(installs.Sync))
+        {
+            return false;
         }
 
+        RefreshInfo();
+        await CheckResourcesAsync();
+        return true;
+    }
+
+    private async Task CheckResourcesAsync()
+    {
         try
         {
             await Task.Run(() => checks.CheckAsync());
@@ -223,10 +239,10 @@ public sealed partial class HomeViewModel
         }
     }
 
-    // 需要时先选模式；在选择框里取消时返回 null
+    // 大版本更新先选模式；在选择框里取消时返回 null
     private async Task<bool?> StartResourceAsync(HomeResourceDecision decision, long? freeBytes)
     {
-        if (ResourceSpace.AsksMode(decision.Operation, _staging)
+        if (ResourceSpace.AsksMode(decision.Operation, checks.Last, _staging)
             && checks.Last is { TargetVersion: { } target } check
             && ChooseMode is { } choose)
         {

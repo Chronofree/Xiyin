@@ -20,8 +20,14 @@ public sealed class DataPaths
     /// <summary>抽卡五星图标的名称索引</summary>
     public string GachaIconIndexPath => Path.Combine(DataDirectory, "cache", "gacha-icons.json");
 
+    // 活动和卡池的时间
+    public string ActivityCachePath => Path.Combine(DataDirectory, "cache", "activity.json");
+
     /// <summary>更新游戏前备份官方版本记录的目录</summary>
     public string OfficialRecordBackupDirectory => Path.Combine(DataDirectory, "backup", "official-record");
+
+    // 数据库的自动备份
+    public string DatabaseBackupDirectory => Path.Combine(DataDirectory, "backup", "database");
 
     /// <summary>汐音更新包的下载目录</summary>
     public string AppUpdateDirectory => Path.Combine(DataDirectory, "update");

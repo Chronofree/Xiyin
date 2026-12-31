@@ -1,0 +1,23 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Controls.DiamondDivider"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="11"
+    Height="18"
+    VerticalAlignment="Center"
+    IsHitTestVisible="False"
+    IsTabStop="False">
+
+    <!-- 分隔：上下两段短线，中间一颗空心小菱形，用在导航里 -->
+    <Grid Opacity="0.6">
+        <Rectangle Width="1" Height="5" VerticalAlignment="Top" Fill="{ThemeResource XiyinTextTertiaryBrush}" />
+        <Rectangle Width="1" Height="5" VerticalAlignment="Bottom" Fill="{ThemeResource XiyinTextTertiaryBrush}" />
+        <Rectangle Width="5" Height="5" VerticalAlignment="Center" Stroke="{ThemeResource XiyinTextTertiaryBrush}" StrokeThickness="1"
+                   RenderTransformOrigin="0.5,0.5">
+            <Rectangle.RenderTransform>
+                <RotateTransform Angle="45" />
+            </Rectangle.RenderTransform>
+        </Rectangle>
+    </Grid>
+</UserControl>

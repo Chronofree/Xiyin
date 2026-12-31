@@ -38,14 +38,14 @@
         <ScrollViewer>
             <StackPanel Padding="{StaticResource XiyinPagePadding}" Spacing="16">
 
-                <!-- 工具栏：与灵动岛同一行，左边周 / 月，右边日期范围和翻页 -->
-                <Grid>
+                <!-- 工具栏：左边周 / 月，右边日期范围和翻页 -->
+                <Grid Height="{StaticResource XiyinToolbarHeight}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <SelectorBar x:Name="PeriodBar" SelectionChanged="PeriodBar_SelectionChanged">
+                    <SelectorBar x:Name="PeriodBar" Padding="0" VerticalAlignment="Center" SelectionChanged="PeriodBar_SelectionChanged">
                         <SelectorBarItem x:Name="WeekItem" Text="周" IsSelected="True" />
                         <SelectorBarItem x:Name="MonthItem" Text="月" />
                     </SelectorBar>

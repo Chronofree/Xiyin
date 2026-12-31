@@ -138,6 +138,34 @@ public sealed class ResourceCheckServiceTests
     }
 
     [Fact]
+    public async Task 在别处更新过_按新版本检查()
+    {
+        Assert.Equal(ResourceCheckState.UpdateAvailable, (await CreateUhd("3.7.1").CheckAsync()).State);
+
+        // 设置里还是 3.7.1，官方记录已是 3.8.0
+        var result = await CreateUhd("3.8.0").CheckAsync();
+
+        Assert.Equal("3.8.0", result.LocalVersion);
+        Assert.NotEqual(ResourceCheckState.UpdateAvailable, result.State);
+    }
+
+    [Fact]
+    public async Task 另一个进程先同步了版本_旧结果作废_需要重新检查()
+    {
+        await CreateUhd("3.7.1").CheckAsync();
+        var uhd = new ResourceBundle("UHD", "uhd", "3.8.0");
+        Assert.True(new GameInstallStore(new FakeGameLocator(GameDir), _settings, new FakeResourceBundleReader(uhd)).Sync());
+
+        var service = CreateUhd("3.8.0");
+        Assert.Null(service.Last);
+        Assert.True(service.NeedsCheck(ResourceCheckService.HomeInterval));
+
+        await service.CheckAsync();
+        Assert.Equal("3.8.0", service.Last!.LocalVersion);
+        Assert.False(service.NeedsCheck(ResourceCheckService.HomeInterval));
+    }
+
+    [Fact]
     public async Task 装了多个包体_一起检查_不看启动设置()
     {
         _settings.Set(SettingKeys.LaunchBundle, "UHD");

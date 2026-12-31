@@ -1,11 +1,11 @@
 ﻿namespace Xiyin.Core.Theming;
 
-/// <summary>主题模式：跟随系统 / 浅色 / 深色。</summary>
+/// <summary>主题模式：深色 / 浅色 / 跟随壁纸（亮壁纸用浅色，暗壁纸用深色）。顺序和设置页的选项一致</summary>
 public enum ThemeMode
 {
-    System,
-    Light,
     Dark,
+    Light,
+    Wallpaper,
 }
 
 /// <summary>

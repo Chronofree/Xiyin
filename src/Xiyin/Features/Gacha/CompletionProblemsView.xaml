@@ -1,0 +1,26 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Features.Gacha.CompletionProblemsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+
+    <!-- 表格里需要修改的地方 -->
+    <StackPanel Spacing="12">
+        <TextBlock Text="没有导入任何记录。改好并保存后，重新选择文件即可。" TextWrapping="Wrap" />
+        <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource XiyinStrokeBrush}">
+            <ScrollViewer MaxHeight="240" Padding="12,6">
+                <ItemsControl ItemsSource="{x:Bind Lines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{x:Bind}"
+                                       Margin="0,4"
+                                       TextWrapping="Wrap"
+                                       Style="{StaticResource XiyinBodySecondaryStyle}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+    </StackPanel>
+</UserControl>

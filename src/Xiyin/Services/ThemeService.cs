@@ -3,7 +3,6 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
-using Windows.UI.ViewManagement;
 using Xiyin.Core.Theming;
 using Xiyin.Themes;
 
@@ -17,8 +16,6 @@ public sealed class ThemeService(IAppearanceSettings settings)
     private static readonly string[] Themes = [DarkKey, LightKey];
 
     private static readonly RgbColor Black = new(0, 0, 0);
-
-    private static readonly UISettings UiSettings = new();
 
     private readonly Dictionary<(string Theme, string Key), Color[]> _originalColors = [];
 
@@ -35,7 +32,12 @@ public sealed class ThemeService(IAppearanceSettings settings)
     /// <summary>当前正在使用的外观设置</summary>
     public AppearanceOptions Current { get; private set; } = new();
 
-    public RgbColor? WallpaperAccent { get; private set; }
+    public RgbColor? WallpaperAccent => _wallpaper.Accent;
+
+    private WallpaperColors _wallpaper = new();
+
+    // 当前壁纸是亮是暗；还没读出来时是上次的结果
+    private bool _wallpaperIsBright;
 
     public event EventHandler<AppearanceOptions>? Applied;
 
@@ -50,6 +52,7 @@ public sealed class ThemeService(IAppearanceSettings settings)
         // 壁纸加载出来之前垫在下面
         _window.SystemBackdrop = new MicaBackdrop();
 
+        _wallpaperIsBright = settings.GetWallpaperIsBright();
         Apply(settings.Get(), animate: false);
     }
 
@@ -62,22 +65,29 @@ public sealed class ThemeService(IAppearanceSettings settings)
             return;
         }
 
+        var wasDark = IsDark(Current);
         settings.Save(options);
+        ApplyWithTransition(options, wasDark);
+    }
 
+    private bool IsDark(AppearanceOptions options) => AppearanceTransition.IsDark(options.Theme, _wallpaperIsBright);
+
+    // 实际深浅变了才用截图过渡；窗口看不见时直接换
+    private void ApplyWithTransition(AppearanceOptions options, bool wasDark)
+    {
         var version = ++_applyVersion;
-
-        var kind = AppearanceTransition.Choose(Current, options, SystemIsDark());
-        var transition = kind == AppearanceTransitionKind.ThemeSnapshot ? ThemeTransition : null;
+        var transition = IsDark(options) != wasDark && _window is { Visible: true } ? ThemeTransition : null;
 
         if (transition is not null && MotionHelper.AnimationsEnabled)
         {
             Current = options;
 
+            // 颜色直接换到位：截图淡出已经是过渡，再渐变一遍会看到颜色在变
             _ = transition(() =>
             {
                 if (version == _applyVersion)
                 {
-                    Apply(options, animate: true);
+                    Apply(options, animate: false);
                 }
             });
             return;
@@ -86,19 +96,36 @@ public sealed class ThemeService(IAppearanceSettings settings)
         Apply(options, animate: true);
     }
 
-    private static bool SystemIsDark() =>
-        UiSettings.GetColorValue(UIColorType.Background).R < 128;
+    /// <summary>换成这张壁纸会不会连带切换深浅</summary>
+    public bool WillSwitchTheme(WallpaperColors colors) =>
+        colors.IsBright is { } isBright && AppearanceTransition.IsDark(Current.Theme, isBright) != IsDark(Current);
 
-    public void SetWallpaperAccent(RgbColor? color)
+    // 换了壁纸：主题色跟着变；主题是“跟随壁纸”时，明暗变了就切换深浅
+    public void SetWallpaper(WallpaperColors colors)
     {
-        if (color == WallpaperAccent)
+        if (colors == _wallpaper)
         {
             return;
         }
 
-        WallpaperAccent = color;
+        var wasDark = IsDark(Current);
+        _wallpaper = colors;
+        if (colors.IsBright is { } isBright && isBright != _wallpaperIsBright)
+        {
+            _wallpaperIsBright = isBright;
+            settings.SaveWallpaperIsBright(isBright);
+        }
 
-        if (_window is not null && _root is not null)
+        if (_window is null || _root is null)
+        {
+            return;
+        }
+
+        if (IsDark(Current) != wasDark)
+        {
+            ApplyWithTransition(Current, wasDark);
+        }
+        else
         {
             ApplyColors(Current, animate: true);
         }
@@ -112,12 +139,7 @@ public sealed class ThemeService(IAppearanceSettings settings)
             return;
         }
 
-        _root.RequestedTheme = options.Theme switch
-        {
-            ThemeMode.Light => ElementTheme.Light,
-            ThemeMode.Dark => ElementTheme.Dark,
-            _ => ElementTheme.Default,
-        };
+        _root.RequestedTheme = IsDark(options) ? ElementTheme.Dark : ElementTheme.Light;
 
         ApplyColors(options, animate);
         UpdateCaptionButtons();
@@ -130,8 +152,8 @@ public sealed class ThemeService(IAppearanceSettings settings)
     {
         BeginColorPass(animate && MotionHelper.AnimationsEnabled);
 
-        ApplyTextColors(DarkKey, options.TextColorDark);
-        ApplyTextColors(LightKey, options.TextColorLight);
+        ApplyTextColors(DarkKey, options.TextColorDark, 0xB3);
+        ApplyTextColors(LightKey, options.TextColorLight, 0x9E);
 
         foreach (var theme in Themes)
         {
@@ -147,11 +169,12 @@ public sealed class ThemeService(IAppearanceSettings settings)
         StartColorTransitions();
     }
 
-    private void ApplyTextColors(string theme, RgbColor? text)
+    // faintAlpha：最淡一档文字的不透明度，深色主题的背景较亮，要高一些
+    private void ApplyTextColors(string theme, RgbColor? text, byte faintAlpha)
     {
         SetBrushColor(theme, "XiyinTextPrimaryBrush", ToColor(text));
         SetBrushColor(theme, "XiyinTextSecondaryBrush", ToColor(text, 0xC7));
-        SetBrushColor(theme, "XiyinTextTertiaryBrush", ToColor(text, 0x9E));
+        SetBrushColor(theme, "XiyinTextTertiaryBrush", ToColor(text, faintAlpha));
     }
 
     private void ApplyAccent(string theme, RgbColor accent)
@@ -167,7 +190,11 @@ public sealed class ThemeService(IAppearanceSettings settings)
         var gradient = AccentGradient.For(accent);
 
         SetBrushColor(theme, "XiyinAccentBrush", fill);
+        SetGradientColors(theme, "XiyinAccentFadeBrush", ToColor(accent, 0), fill);
         SetBrushColor(theme, "XiyinOnAccentBrush", onAccent);
+        SetBrushColor(theme, "XiyinRingBrush", ToColor(gradient.Ring));
+        SetGradientColors(theme, "XiyinRingFadeBrush", ToColor(gradient.Ring, 0x40), ToColor(gradient.Ring));
+        SetGradientColors(theme, "XiyinPlanetBrush", ToColor(gradient.Ring, 0xA6), ToColor(gradient.Ring, 0x40));
         SetGradientColors(theme, "XiyinAccentGradientBrush", ToColor(gradient.Start), ToColor(gradient.End));
         SetBrushColor(theme, "XiyinAccentGlowBrush", ToColor(gradient.Glow));
 
@@ -183,15 +210,14 @@ public sealed class ThemeService(IAppearanceSettings settings)
         SetBrushColor(theme, "TextOnAccentFillColorSelectedTextBrush", onAccent);
     }
 
-    // 浮层和菜单的底色：跟主题色同一色相，只染一点
+    // 底板和菜单的底色：掺壁纸的颜色，没有壁纸时用主题色
     private void ApplySurfaces(string theme, RgbColor accent)
     {
         var dark = theme == DarkKey;
-        var surfaces = SurfacePalette.For(accent, dark);
-
-        var alpha = dark ? (byte)0xF0 : (byte)0xF5;
-        SetGradientColors(theme, "XiyinFloatingBrush", ToColor(surfaces.FloatingTop, alpha), ToColor(surfaces.FloatingBottom, alpha));
-        SetBrushColor(theme, "XiyinMenuBrush", ToColor(surfaces.Menu, dark ? (byte)0xF5 : (byte)0xFA));
+        var color = SurfacePalette.For(WallpaperAccent ?? accent, dark);
+        var surface = ToColor(color, dark ? SurfacePalette.DarkAlpha : SurfacePalette.LightAlpha);
+        SetGradientColors(theme, "XiyinFloatingBrush", surface, surface);
+        SetBrushColor(theme, "XiyinMenuBrush", ToColor(color, dark ? SurfacePalette.DarkMenuAlpha : SurfacePalette.LightMenuAlpha));
     }
 
     // 渐变画刷：设置第一个和最后一个色标

@@ -37,6 +37,18 @@ public sealed class BackgroundLink : IDisposable
 
     public void ExitAll() => _exit.Set();
 
+    // 让后台退出并等它结束；本来就没有运行也返回 true
+    public bool StopBackground(TimeSpan timeout)
+    {
+        if (!ProcessPresence.Exists(_names.Background))
+        {
+            return true;
+        }
+
+        _exit.Set();
+        return SpinWait.SpinUntil(() => !ProcessPresence.Exists(_names.Background), timeout);
+    }
+
     public void NotifyLaunchBegan() => _launchBegan.Set();
 
     public void NotifyCollapsed() => _collapsed.Set();

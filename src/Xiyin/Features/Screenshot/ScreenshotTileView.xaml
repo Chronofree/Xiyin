@@ -40,7 +40,7 @@
                         Padding="8,3"
                         HorizontalAlignment="Left"
                         VerticalAlignment="Bottom"
-                        CornerRadius="10"
+                        CornerRadius="6"
                         Background="{ThemeResource XiyinFloatingBrush}">
                     <TextBlock x:Name="TimeLabel" FontSize="12" Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
                 </Border>

@@ -103,5 +103,24 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <Border x:Name="BackupRow" Style="{StaticResource RowStyle}">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="数据备份" Style="{StaticResource RowTitleStyle}" />
+                    <TextBlock x:Name="BackupSummary" Style="{StaticResource RowCaptionStyle}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Button Content="打开文件夹" Style="{StaticResource XiyinSmallPillButtonStyle}"
+                            AutomationProperties.Name="打开备份文件夹" Click="OpenBackups_Click" />
+                    <Button x:Name="BackupButton" Content="立即备份" Style="{StaticResource XiyinSmallPillButtonStyle}"
+                            Click="Backup_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
     </StackPanel>
 </UserControl>

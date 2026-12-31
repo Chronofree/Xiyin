@@ -16,6 +16,11 @@ public interface IResourceModeRequests
 
     // 任务开始时读出并清除；目标版本对不上时返回 null
     ResourceMode? Take(string targetVersion);
+
+    // 最近一次预下载或更新用的模式，版本内的小更新沿用；没有记录时为 null
+    ResourceMode? Last { get; }
+
+    void Remember(ResourceMode mode);
 }
 
 // 存在设置里，格式是“目标版本|模式”
@@ -23,6 +28,13 @@ public sealed class ResourceModeRequests(ISettingStore settings) : IResourceMode
 {
     public void Set(string targetVersion, ResourceMode mode) =>
         settings.Set(SettingKeys.ResourceModeRequest, $"{targetVersion}|{mode}");
+
+    public ResourceMode? Last => Parse(settings.Get(SettingKeys.ResourceLastMode));
+
+    public void Remember(ResourceMode mode) => settings.Set(SettingKeys.ResourceLastMode, mode.ToString());
+
+    private static ResourceMode? Parse(string? text) =>
+        Enum.TryParse<ResourceMode>(text, out var mode) && Enum.IsDefined(mode) ? mode : null;
 
     public ResourceMode? Take(string targetVersion)
     {
@@ -36,9 +48,7 @@ public sealed class ResourceModeRequests(ISettingStore settings) : IResourceMode
         var parts = value.Split('|');
         return parts.Length == 2
             && string.Equals(parts[0], targetVersion, StringComparison.OrdinalIgnoreCase)
-            && Enum.TryParse<ResourceMode>(parts[1], out var mode)
-            && Enum.IsDefined(mode)
-                ? mode
+                ? Parse(parts[1])
                 : null;
     }
 }

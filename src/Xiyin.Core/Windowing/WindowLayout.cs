@@ -26,6 +26,20 @@ public enum SizingEdge
     BottomRight = 8,
 }
 
+/// <summary>设置里可选的窗口大小；Width 是内容区宽度，高度按 16:9</summary>
+public sealed record WindowSizePreset(int Width, string? Note = null)
+{
+    /// <summary>选项文字，如“1280 × 720（默认）”</summary>
+    public string Text
+    {
+        get
+        {
+            var size = WindowLayout.SizeText(Width, WindowLayout.ContentHeightFor(Width));
+            return Note is null ? size : $"{size}（{Note}）";
+        }
+    }
+}
+
 public static class WindowLayout
 {
     public const int DefaultWidth = 1280;
@@ -35,6 +49,47 @@ public static class WindowLayout
     // 内容区固定 16:9，窗口只能等比例缩放；最大化时不限
     public const int RatioWidth = 16;
     public const int RatioHeight = 9;
+
+    // 从小到大，第一个是最小尺寸
+    public static IReadOnlyList<WindowSizePreset> SizePresets { get; } =
+    [
+        new(MinWidth, "最小"),
+        new(DefaultWidth, "默认"),
+        new(1440),
+        new(1600),
+        new(1920),
+    ];
+
+    public static string SizeText(int width, int height) => $"{width} × {height}";
+
+    /// <summary>当前屏幕放得下的窗口大小；最小的一个总是保留</summary>
+    public static IReadOnlyList<WindowSizePreset> PresetsFor(double scale, WindowFrame frame, PixelRect workArea)
+    {
+        var max = MaxContentWidth(frame, workArea);
+        return SizePresets.Where((p, i) => i == 0 || ToPixels(p.Width, scale) <= max).ToList();
+    }
+
+    /// <summary>当前内容区大小对应第几个，都对不上时为 -1；换算会有 1 像素的误差</summary>
+    public static int IndexOfPreset(IReadOnlyList<WindowSizePreset> presets, int contentWidth, int contentHeight)
+    {
+        for (var i = 0; i < presets.Count; i++)
+        {
+            var width = presets[i].Width;
+            if (Math.Abs(width - contentWidth) <= 1 && Math.Abs(ContentHeightFor(width) - contentHeight) <= 1)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>换成选的大小：中心不动，超出屏幕时往里挪</summary>
+    public static PixelRect Resize(WindowSizePreset preset, PixelRect current, double scale, WindowFrame frame, PixelRect workArea)
+    {
+        var (width, height) = Fit(ToPixels(preset.Width, scale), frame, workArea);
+        return CenterOver(width, height, current, workArea);
+    }
 
     public static int ToPixels(double effective, double scale) => (int)Math.Round(effective * scale);
 
@@ -144,8 +199,14 @@ public static class WindowLayout
     // 按内容区宽度得到 16:9 的窗口大小；放不下时等比例缩到工作区以内
     private static (int Width, int Height) Fit(int contentWidth, WindowFrame frame, PixelRect workArea)
     {
-        var (maxWidth, maxHeight) = frame.ContentFor(workArea.Width, workArea.Height);
-        var width = Math.Min(contentWidth, Math.Min(maxWidth, ContentWidthFor(maxHeight)));
+        var width = Math.Min(contentWidth, MaxContentWidth(frame, workArea));
         return frame.OuterFor(width, ContentHeightFor(width));
+    }
+
+    // 工作区里放得下的最大 16:9 内容区宽度
+    private static int MaxContentWidth(WindowFrame frame, PixelRect workArea)
+    {
+        var (maxWidth, maxHeight) = frame.ContentFor(workArea.Width, workArea.Height);
+        return Math.Min(maxWidth, ContentWidthFor(maxHeight));
     }
 }

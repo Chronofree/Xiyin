@@ -4,9 +4,9 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- 分段选择：一条胶囊里排几段，选中的一段下面垫一块主题色渐变底，切换时滑过去 -->
+    <!-- 分段选择：一条底槽里排几段，选中的一段下面垫一块主题色渐变底，切换时滑过去 -->
     <Border Padding="3"
-            CornerRadius="16"
+            CornerRadius="{StaticResource XiyinControlCornerRadius}"
             Background="{ThemeResource XiyinSegmentTrackBrush}"
             BorderBrush="{ThemeResource XiyinStrokeBrush}"
             BorderThickness="1">
@@ -14,7 +14,7 @@
             <Border x:Name="Thumb"
                     Height="28"
                     HorizontalAlignment="Left"
-                    CornerRadius="13"
+                    CornerRadius="{StaticResource XiyinInnerCornerRadius}"
                     Opacity="0"
                     IsHitTestVisible="False"
                     Background="{ThemeResource XiyinAccentGradientBrush}">

@@ -92,7 +92,7 @@ public sealed partial class ColorSwatch : UserControl
     private static LinearGradientBrush GradientOf(RgbColor color)
     {
         var gradient = AccentGradient.For(color);
-        var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
+        var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
         brush.GradientStops.Add(new GradientStop { Color = ToColor(gradient.Start), Offset = 0 });
         brush.GradientStops.Add(new GradientStop { Color = ToColor(gradient.End), Offset = 1 });
         return brush;

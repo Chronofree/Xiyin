@@ -41,7 +41,7 @@
                 <Button x:Name="CloseButton"
                         Width="28"
                         Height="28"
-                        CornerRadius="14"
+                        CornerRadius="{StaticResource XiyinInnerCornerRadius}"
                         VerticalAlignment="Center"
                         Background="Transparent"
                         BorderThickness="0"

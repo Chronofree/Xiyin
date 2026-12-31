@@ -8,6 +8,7 @@ using Xiyin.Core.Home;
 using Xiyin.Core.Resource;
 using Xiyin.Core.Storage;
 using Xiyin.Core.Theming;
+using Xiyin.Core.Todo;
 using Xiyin.Core.Wallpaper;
 using Xiyin.Core.Windowing;
 using Xiyin.Services;
@@ -26,6 +27,7 @@ public sealed partial class SettingViewModel(
     ThemeService themeService,
     IWindowSettings windowSettings,
     ISignSettings signSettings,
+    ITodoSettings todoSettings,
     IResourceSettings resourceSettings,
     IAppUpdateService appUpdates,
     ICacheAutoCleaner cacheAutoCleaner,
@@ -41,7 +43,7 @@ public sealed partial class SettingViewModel(
 
 
     // ===== 外观 =====
-    // 序号和枚举的顺序一一对应：主题 0 跟随系统、1 浅色、2 深色。
+    // 序号和枚举的顺序一一对应：主题 0 深色、1 浅色、2 跟随壁纸。
 
     [ObservableProperty]
     public partial int ThemeIndex { get; set; }
@@ -73,6 +75,10 @@ public sealed partial class SettingViewModel(
 
     [ObservableProperty]
     public partial bool PlayVideo { get; set; }
+
+    // 自选壁纸是图片时没有视频可播
+    [ObservableProperty]
+    public partial bool CanPlayVideo { get; set; } = true;
 
     partial void OnWallpaperSourceIndexChanged(int value)
     {
@@ -142,6 +148,9 @@ public sealed partial class SettingViewModel(
                 $"图片：{Path.GetFileName(path)}",
         };
 
+        CanPlayVideo = !(options is { Source: WallpaperSource.Custom, CustomPath: { } file }
+            && WallpaperService.IsUsableCustomFile(file)
+            && !WallpaperFormats.IsVideo(file));
         WallpaperToolTip = options.Source == WallpaperSource.Custom ? options.CustomPath : null;
     }
 
@@ -159,6 +168,37 @@ public sealed partial class SettingViewModel(
         if (!_isLoading)
         {
             homeSettings.SetShowInfoCard(value);
+        }
+    }
+
+    // ===== 提醒 =====
+
+    // CheckBox.IsChecked 是可空的，这里不会是 null
+    [ObservableProperty]
+    public partial bool? RemindWeekly { get; set; }
+
+    [ObservableProperty]
+    public partial bool? RemindTower { get; set; }
+
+    [ObservableProperty]
+    public partial bool? RemindActivity { get; set; }
+
+    [ObservableProperty]
+    public partial bool? RemindGachaRecord { get; set; }
+
+    partial void OnRemindWeeklyChanged(bool? value) => SaveRemind(TodoKind.Weekly, value);
+
+    partial void OnRemindTowerChanged(bool? value) => SaveRemind(TodoKind.Tower, value);
+
+    partial void OnRemindActivityChanged(bool? value) => SaveRemind(TodoKind.Activity, value);
+
+    partial void OnRemindGachaRecordChanged(bool? value) => SaveRemind(TodoKind.GachaRecord, value);
+
+    private void SaveRemind(TodoKind kind, bool? remind)
+    {
+        if (!_isLoading)
+        {
+            todoSettings.SetRemind(kind, remind == true);
         }
     }
 
@@ -291,10 +331,21 @@ public sealed partial class SettingViewModel(
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(GameDirectoryText))]
+    [NotifyPropertyChangedFor(nameof(GameDirectoryText), nameof(HasGameDirectory))]
     public partial string? GameDirectory { get; set; }
 
     public string GameDirectoryText => GameDirectory ?? "未找到游戏";
+
+    public bool HasGameDirectory => GameDirectory is not null;
+
+    [RelayCommand]
+    private void OpenGameDirectory()
+    {
+        if (GameDirectory is { } directory && Directory.Exists(directory))
+        {
+            Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true })?.Dispose();
+        }
+    }
 
     // 刚选的文件夹不是游戏目录
     [ObservableProperty]
@@ -428,6 +479,18 @@ public sealed partial class SettingViewModel(
         resourceSettings.SetSpeedLimit(LimitSpeed ? (long)(mb * BytesPerMb) : null);
     }
 
+    // 后台进程在游戏启动时读取
+    [ObservableProperty]
+    public partial bool PausePredownloadInGame { get; set; }
+
+    partial void OnPausePredownloadInGameChanged(bool value)
+    {
+        if (!_isLoading)
+        {
+            resourceSettings.PausePredownloadInGame = value;
+        }
+    }
+
 
     // ===== 应用文件 =====
 
@@ -477,6 +540,12 @@ public sealed partial class SettingViewModel(
             // ===== 主页 =====
             ShowInfoCard = homeSettings.GetShowInfoCard();
 
+            // ===== 提醒 =====
+            RemindWeekly = todoSettings.GetRemind(TodoKind.Weekly);
+            RemindTower = todoSettings.GetRemind(TodoKind.Tower);
+            RemindActivity = todoSettings.GetRemind(TodoKind.Activity);
+            RemindGachaRecord = todoSettings.GetRemind(TodoKind.GachaRecord);
+
             // ===== 社区 =====
             AutoSign = signSettings.GetAutoSign();
 
@@ -484,6 +553,7 @@ public sealed partial class SettingViewModel(
             var limit = resourceSettings.GetSpeedLimit();
             LimitSpeed = limit is not null;
             SpeedLimitMb = limit is { } bytes ? Math.Round(bytes / BytesPerMb, 1) : DefaultSpeedLimitMb;
+            PausePredownloadInGame = resourceSettings.PausePredownloadInGame;
 
             // ===== 窗口 =====
             CloseActionIndex = windowSettings.GetCloseAction() switch

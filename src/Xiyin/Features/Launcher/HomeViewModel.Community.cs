@@ -1,21 +1,18 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Xiyin.Core.Community;
-using Xiyin.Core.Game;
+using Xiyin.Core.Home;
 
 namespace Xiyin.Features.Launcher;
 
-// 主页的社区数据：主账号的结晶波片，签到和深塔提示
+// 主页的社区数据：主账号的结晶波片，以及签到失败和待办的提示
 public sealed partial class HomeViewModel
 {
     private CommunityAccount? _mainAccount;
 
     private GameDataSnapshot? _mainSnapshot;
 
-    // 这次进入主页已经弹过签到失败提示
-    private bool _signNoticeShown;
-
-    // 自动签到失败、深塔快结束的提示：点击跳到账号信息页
-    public event EventHandler<Notice>? SignNoticeRaised;
+    // 签到失败和待办的提示
+    public event EventHandler<HomeNotice>? ReminderRaised;
 
     // ===== 主账号的结晶波片 =====
 
@@ -24,6 +21,12 @@ public sealed partial class HomeViewModel
 
     [ObservableProperty]
     public partial string StaminaText { get; set; } = Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StaminaStateName))]
+    public partial bool IsStaminaFull { get; set; }
+
+    public string StaminaStateName => IsStaminaFull ? "StaminaFull" : "StaminaNormal";
 
     // 结晶波片官方图标的地址
     [ObservableProperty]
@@ -77,6 +80,7 @@ public sealed partial class HomeViewModel
         var now = time.GetUtcNow();
         var current = StaminaEstimate.Current(energy, now);
         StaminaText = $"{current}/{energy.Total}";
+        IsStaminaFull = energy.Total > 0 && current >= energy.Total;
         StaminaImageUrl = energy.ImageUrl;
         StaminaHint = CommunityOverview.StaminaHint(energy, current, now) is { Length: > 0 } hint ? hint : "结晶波片";
         ShowCommunityRows = true;
@@ -94,74 +98,35 @@ public sealed partial class HomeViewModel
             if (_mainAccount is { } main && CommunityViewSettings.KeyOf(main) == e.AccountKey)
             {
                 _ = LoadCommunityAsync(refreshIfStale: false);
-                if (e.Result.IsSuccess && !_signNoticeShown)
+                _ = RefreshTodosAsync();
+                if (e.Result.IsSuccess)
                 {
-                    _ = CheckTowerReminderAsync();
+                    _ = CheckRemindersAsync(homeNotices.OnRefreshed);
                 }
             }
         });
     }
 
-    // ===== 签到和深塔提示 =====
+    // ===== 签到失败和待办的提示 =====
 
-    // 签到失败优先；没有时再看深塔
-    private async Task CheckNoticesAsync()
+    private async Task RefreshActivitiesAsync()
     {
-        _signNoticeShown = await CheckSignReportAsync();
-        if (!_signNoticeShown)
+        if (await Task.Run(() => activities.RefreshIfStaleAsync()) && _dispatcher is not null)
         {
-            await CheckTowerReminderAsync();
+            _ = RefreshTodosAsync();
+            await CheckRemindersAsync(homeNotices.OnRefreshed);
         }
+
+        // 要用活动数据推算时间，所以放在后面
+        await RefreshRedeemAsync();
     }
 
-    // 深塔快结束：每期每种只提醒一次
-    private async Task CheckTowerReminderAsync()
+    private async Task CheckRemindersAsync(Func<HomeNotice?> check)
     {
-        Notice? notice;
-        try
-        {
-            notice = await Task.Run(towerReminder.Check);
-        }
-        catch (Exception)
-        {
-            return;
-        }
-
+        var notice = await Task.Run(check);
         if (notice is not null && _dispatcher is not null)
         {
-            SignNoticeRaised?.Invoke(this, notice);
+            ReminderRaised?.Invoke(this, notice);
         }
-    }
-
-    // 有没看过的签到失败报告时提示一次，然后标记为已看；返回是否提示了
-    private async Task<bool> CheckSignReportAsync()
-    {
-        Notice? notice;
-        try
-        {
-            notice = await Task.Run<Notice?>(() =>
-            {
-                var report = signSettings.GetReport();
-                if (report is null || SignMessages.HomeNotice(report) is not { } found)
-                {
-                    return null;
-                }
-
-                signSettings.SetReport(report with { Seen = true });
-                return found;
-            });
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-
-        if (notice is not null && _dispatcher is not null)
-        {
-            SignNoticeRaised?.Invoke(this, notice);
-            return true;
-        }
-
-        return false;
     }
 }

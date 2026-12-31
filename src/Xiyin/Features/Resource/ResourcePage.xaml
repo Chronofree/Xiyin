@@ -30,8 +30,8 @@
         </VisualStateManager.VisualStateGroups>
         <StackPanel Padding="{StaticResource XiyinPagePadding}" Spacing="16">
 
-            <!-- 工具栏：与灵动岛同一行，左边已安装的包体，右边主要按钮、“⋯”菜单 -->
-            <Grid ColumnSpacing="8">
+            <!-- 工具栏：左边已安装的包体，右边主要按钮、“⋯”菜单 -->
+            <Grid Height="{StaticResource XiyinToolbarHeight}" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />

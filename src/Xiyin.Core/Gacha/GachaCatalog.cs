@@ -5,10 +5,30 @@ using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Gacha;
 
-// 卡池类型的规则；Beginner 表示新手卡池
-public sealed record GachaPool(int Type, string Name, int FiveStarPity, int FourStarPity, bool FiftyFifty, bool Beginner = false)
+// 卡池类型的规则；Beginner 表示新手卡池，ShortName 是名称太长时的简写
+public sealed record GachaPool(
+    int Type,
+    string Name,
+    int FiveStarPity,
+    int FourStarPity,
+    bool FiftyFifty,
+    bool Beginner = false,
+    string? ShortName = null)
 {
-    public static GachaPool Unknown(int type) => new(type, $"卡池 {type}", 80, 10, false);
+    // 抽卡页显示的名称
+    public string DisplayName => ShortName ?? Name;
+
+    // 数据文件里没有的卡池类型为 false
+    public bool IsKnown { get; init; } = true;
+
+    // 这个卡池的五星是角色还是武器；看不出来时返回 null
+    public string? FiveStarType =>
+        !IsKnown ? null
+        : Name.StartsWith(GachaIconIndex.WeaponType, StringComparison.Ordinal) ? GachaIconIndex.WeaponType
+        : Beginner || Name.StartsWith(GachaIconIndex.CharacterType, StringComparison.Ordinal) ? GachaIconIndex.CharacterType
+        : null;
+
+    public static GachaPool Unknown(int type) => new(type, $"卡池 {type}", 80, 10, false) { IsKnown = false };
 }
 
 // 卡池名称、保底数、常驻五星名单
@@ -96,7 +116,19 @@ public static class GachaCatalogParser
             beginner = value;
         }
 
-        return new GachaPool(type, nameElement.GetString()!.Trim(), fiveStarPity, fourStarPity, fiftyFifty, beginner);
+        string? shortName = null;
+        if (element.TryGetProperty("shortName", out _))
+        {
+            if (element.ReadString("shortName") is not { } text || string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            shortName = text.Trim();
+        }
+
+        return new GachaPool(
+            type, nameElement.GetString()!.Trim(), fiveStarPity, fourStarPity, fiftyFifty, beginner, shortName);
     }
 }
 

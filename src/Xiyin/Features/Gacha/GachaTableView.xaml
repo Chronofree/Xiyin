@@ -10,7 +10,7 @@
         <Style x:Key="RankToggleStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="14,0" />
-            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="CornerRadius" Value="{StaticResource XiyinInnerCornerRadius}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -19,9 +19,9 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!-- 记录表的一行：时间、名称（按星级上色）、类型、卡池、第几抽 -->
+        <!-- 记录表的一行：时间、名称（按星级上色，补全的带标签）、类型、卡池、第几抽 -->
         <DataTemplate x:Key="RecordRowTemplate" x:DataType="local:RecordRowItem">
-            <Grid Height="36" ColumnSpacing="12">
+            <Grid Height="36" ColumnSpacing="12" Opacity="{x:Bind RowOpacity}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="160" />
                     <ColumnDefinition Width="*" />
@@ -33,27 +33,31 @@
                            FontSize="13"
                            VerticalAlignment="Center"
                            Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
-                <TextBlock Grid.Column="1"
-                           Text="{x:Bind Name}"
-                           FontSize="14"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{ThemeResource XiyinGoldBrush}"
-                           Visibility="{x:Bind IsFiveStar}" />
-                <TextBlock Grid.Column="1"
-                           Text="{x:Bind Name}"
-                           FontSize="14"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{ThemeResource XiyinPurpleBrush}"
-                           Visibility="{x:Bind IsFourStar}" />
-                <TextBlock Grid.Column="1"
-                           Text="{x:Bind Name}"
-                           FontSize="14"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{ThemeResource XiyinTextSecondaryBrush}"
-                           Visibility="{x:Bind IsThreeStar}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{x:Bind Name}"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinGoldBrush}"
+                               Visibility="{x:Bind IsFiveStar}" />
+                    <TextBlock Text="{x:Bind Name}"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinPurpleBrush}"
+                               Visibility="{x:Bind IsFourStar}" />
+                    <TextBlock Text="{x:Bind Name}"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource XiyinTextSecondaryBrush}"
+                               Visibility="{x:Bind IsThreeStar}" />
+                    <Border Padding="6,1"
+                            CornerRadius="4"
+                            VerticalAlignment="Center"
+                            BorderThickness="1"
+                            BorderBrush="{ThemeResource XiyinStrokeBrush}"
+                            Visibility="{x:Bind IsCompleted}">
+                        <TextBlock Text="{x:Bind SourceText}" FontSize="11" Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                    </Border>
+                </StackPanel>
                 <TextBlock Grid.Column="2"
                            Text="{x:Bind ItemType}"
                            FontSize="13"
@@ -75,9 +79,15 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <!-- 记录表：筛选、表头、记录 -->
-    <Border Style="{StaticResource XiyinSurfaceCardStyle}">
-        <StackPanel Spacing="12">
+    <!-- 记录表：筛选和表头固定，记录单独滚动 -->
+    <Border Style="{StaticResource XiyinSurfaceCardStyle}" Padding="18,16,18,0">
+        <Grid RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -109,7 +119,7 @@
                            Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
             </Grid>
 
-            <Grid Margin="0,4,0,0" ColumnSpacing="12">
+            <Grid Grid.Row="1" Margin="0,4,0,0" ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="160" />
                     <ColumnDefinition Width="*" />
@@ -126,19 +136,25 @@
                            HorizontalAlignment="Right"
                            Style="{StaticResource RecordHeaderStyle}" />
             </Grid>
-            <Border Height="1" Background="{ThemeResource XiyinStrokeBrush}" />
+            <Border Grid.Row="2" Height="1" Background="{ThemeResource XiyinStrokeBrush}" />
 
-            <TextBlock Text="没有符合条件的记录"
+            <TextBlock Grid.Row="3"
+                       Text="没有符合条件的记录"
                        Margin="0,12"
                        HorizontalAlignment="Center"
+                       VerticalAlignment="Top"
                        Style="{StaticResource XiyinCaptionTextStyle}"
                        Visibility="{x:Bind ViewModel.HasNoRecordRows, Mode=OneWay}" />
-            <ItemsRepeater ItemsSource="{x:Bind ViewModel.RecordRows, Mode=OneWay}"
-                           ItemTemplate="{StaticResource RecordRowTemplate}">
-                <ItemsRepeater.Layout>
-                    <StackLayout />
-                </ItemsRepeater.Layout>
-            </ItemsRepeater>
-        </StackPanel>
+            <!-- 滚动条靠卡片右边，不挡住最后一列 -->
+            <ScrollViewer Grid.Row="3" Margin="0,-12,-18,0">
+                <ItemsRepeater Margin="0,6,18,12"
+                               ItemsSource="{x:Bind ViewModel.RecordRows, Mode=OneWay}"
+                               ItemTemplate="{StaticResource RecordRowTemplate}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+            </ScrollViewer>
+        </Grid>
     </Border>
 </UserControl>

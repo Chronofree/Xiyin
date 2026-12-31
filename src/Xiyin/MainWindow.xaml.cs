@@ -1,8 +1,10 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Windows.System.Power;
+using Windows.Graphics;
 using WinRT.Interop;
 using Xiyin.Controls;
 using Xiyin.Core.Game;
@@ -64,13 +66,17 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
         ApplyInitialSize();
         HookSizing();
 
         RootGrid.Loaded += OnRootGridLoaded;
+        RootGrid.SizeChanged += (_, _) => UpdateIslandRegion();
         Island.ItemInvoked += OnIslandItemInvoked;
+        Island.HitAreaChanged += (_, _) => UpdateIslandRegion();
+        Activated += OnActivated;
         VisibilityChanged += OnVisibilityChanged;
         Closed += OnClosed;
 
@@ -80,14 +86,14 @@ public sealed partial class MainWindow : Window
         wallpaperService.ImageChanged += OnWallpaperImageChanged;
         wallpaperService.VideoChanged += OnWallpaperVideoChanged;
         wallpaperService.ManualPauseChanged += OnManualPauseChanged;
-        wallpaperService.AccentChanged += OnWallpaperAccentChanged;
+        wallpaperService.ColorsChanged += OnWallpaperColorsChanged;
         wallpaperService.SloganChanged += OnWallpaperSloganChanged;
 
         gameWatcher.Changed += OnGameChanged;
 
         PowerManager.EnergySaverStatusChanged += OnEnergySaverStatusChanged;
 
-        themeService.SetWallpaperAccent(wallpaperService.CurrentAccent);
+        themeService.SetWallpaper(wallpaperService.CurrentColors);
 
         AppWindow.Changed += OnAppWindowChanged;
         AppWindow.Closing += OnAppWindowClosing;
@@ -104,10 +110,37 @@ public sealed partial class MainWindow : Window
 
         _xamlRoot = RootGrid.XamlRoot;
         _xamlRoot.Changed += OnXamlRootChanged;
+        UpdateIslandRegion();
     }
 
-    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) =>
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
         UpdateMinimumSize(sender.RasterizationScale);
+        UpdateIslandRegion();
+    }
+
+    // 标题栏整行都能拖动，导航所在的一块除外：点击和悬停交给导航
+    private void UpdateIslandRegion()
+    {
+        if (_xamlRoot is null || _released)
+        {
+            return;
+        }
+
+        var scale = _xamlRoot.RasterizationScale;
+        var area = Island.TransformToVisual(null).TransformBounds(Island.HitArea);
+        var region = new RectInt32(
+            (int)Math.Floor(area.X * scale),
+            (int)Math.Floor(area.Y * scale),
+            (int)Math.Ceiling(area.Width * scale),
+            (int)Math.Ceiling(area.Height * scale));
+        InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+            .SetRegionRects(NonClientRegionKind.Passthrough, [region]);
+    }
+
+    // 窗口不在最前面时标题变淡，和系统窗口按钮一致
+    private void OnActivated(object sender, WindowActivatedEventArgs args) =>
+        BrandPanel.Opacity = args.WindowActivationState == WindowActivationState.Deactivated ? 0.6 : 1;
 
     private void OnIslandItemInvoked(object? sender, AppPage page) => NavigateTo(page);
 
@@ -203,7 +236,7 @@ public sealed partial class MainWindow : Window
         _wallpaperService.ImageChanged -= OnWallpaperImageChanged;
         _wallpaperService.VideoChanged -= OnWallpaperVideoChanged;
         _wallpaperService.ManualPauseChanged -= OnManualPauseChanged;
-        _wallpaperService.AccentChanged -= OnWallpaperAccentChanged;
+        _wallpaperService.ColorsChanged -= OnWallpaperColorsChanged;
         _wallpaperService.SloganChanged -= OnWallpaperSloganChanged;
         _gameWatcher.Changed -= OnGameChanged;
         PowerManager.EnergySaverStatusChanged -= OnEnergySaverStatusChanged;
@@ -220,16 +253,14 @@ public sealed partial class MainWindow : Window
         ShowWallpaper();
     }
 
-    private async void OnWallpaperImageChanged(object? sender, string? path) => await Wallpaper.ShowAsync(path);
-
     private void OnWallpaperVideoChanged(object? sender, string? path) => UpdateVideo();
 
     private void OnWallpaperSloganChanged(object? sender, string? path) => _ = Wallpaper.ShowSloganAsync(path);
 
     private void OnManualPauseChanged(object? sender, EventArgs e) => UpdateVideo();
 
-    private void OnWallpaperAccentChanged(object? sender, RgbColor? accent) =>
-        _themeService.SetWallpaperAccent(accent);
+    private void OnWallpaperColorsChanged(object? sender, WallpaperColors colors) =>
+        _themeService.SetWallpaper(colors);
 
     private void OnGameChanged(object? sender, GameEvent e)
     {

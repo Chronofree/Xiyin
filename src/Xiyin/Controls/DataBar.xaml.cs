@@ -22,6 +22,9 @@ public sealed partial class DataBar : UserControl
     public static readonly DependencyProperty BarOpacityProperty = DependencyProperty.Register(
         nameof(BarOpacity), typeof(double), typeof(DataBar), new PropertyMetadata(1.0));
 
+    public static readonly DependencyProperty BarBrushProperty = DependencyProperty.Register(
+        nameof(BarBrush), typeof(Brush), typeof(DataBar), new PropertyMetadata(null));
+
     private readonly CompositionRoundedRectangleGeometry _shape;
     private Vector2 _size;
 
@@ -53,6 +56,13 @@ public sealed partial class DataBar : UserControl
     {
         get => (double)GetValue(BarOpacityProperty);
         set => SetValue(BarOpacityProperty, value);
+    }
+
+    // 不指定时用主题色
+    public Brush? BarBrush
+    {
+        get => (Brush?)GetValue(BarBrushProperty);
+        set => SetValue(BarBrushProperty, value);
     }
 
     // root 里的条一起变化；先排好版，才有宽度可算

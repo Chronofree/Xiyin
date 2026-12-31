@@ -7,7 +7,8 @@ namespace Xiyin.Core.Resource;
 
 public interface IResourceCheckService
 {
-    // 最近一次检查的结果（包括上次运行时保存的）；检查失败时保留还能用的上次结果
+    // 最近一次检查的结果（包括上次运行时保存的）；检查失败时保留还能用的上次结果。
+    // 本机的包体或版本已经和检查时不同，就不能再用，返回 null
     ResourceCheckResult? Last { get; }
 
     // 本次运行里最近一次检查是否失败
@@ -42,7 +43,15 @@ public sealed class ResourceCheckService(
 
     public event Action? Completed;
 
-    public ResourceCheckResult? Last
+    public ResourceCheckResult? Last => Saved is { } last && MatchesInstall(last) ? last : null;
+
+    // 不靠“有没有同步”判断：后台和界面是两个进程，另一个可能先同步过了
+    private bool MatchesInstall(ResourceCheckResult last) =>
+        installs.Get() is not { } info
+        || (last.LocalVersion == InstalledPacks.LowestOf(info.Bundles)
+            && (last.Bundle ?? "") == InstalledPacks.NamesOf(info.Bundles));
+
+    private ResourceCheckResult? Saved
     {
         get
         {
@@ -144,6 +153,7 @@ public sealed class ResourceCheckService(
 
     private async Task<ResourceCheckResult> EvaluateAsync(CancellationToken cancellationToken)
     {
+        installs.Sync();
         if (installs.Get() is not { } info)
         {
             return new ResourceCheckResult(ResourceCheckState.GameNotFound, time.GetUtcNow());

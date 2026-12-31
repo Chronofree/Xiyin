@@ -11,11 +11,20 @@ public interface IResourceSettings
     void SetSpeedLimit(long? bytesPerSecond);
 
     event Action<long?>? SpeedLimitChanged;
+
+    // 游戏运行时自动暂停预下载，默认打开；后台进程在游戏启动时读取
+    bool PausePredownloadInGame { get; set; }
 }
 
 public sealed class ResourceSettings(ISettingStore settings) : IResourceSettings
 {
     public event Action<long?>? SpeedLimitChanged;
+
+    public bool PausePredownloadInGame
+    {
+        get => settings.Get(SettingKeys.ResourcePausePredownloadInGame) != "0";
+        set => settings.Set(SettingKeys.ResourcePausePredownloadInGame, value ? "1" : "0");
+    }
 
     public long? GetSpeedLimit() =>
         long.TryParse(settings.Get(SettingKeys.ResourceSpeedLimit), NumberStyles.None, CultureInfo.InvariantCulture, out var value)

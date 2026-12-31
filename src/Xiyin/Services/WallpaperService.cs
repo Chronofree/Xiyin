@@ -10,6 +10,9 @@ using Xiyin.Core.Wallpaper;
 
 namespace Xiyin.Services;
 
+/// <summary>要显示的静态图。Colors 为 null 表示颜色还没读，读好后由 ColorsChanged 通知</summary>
+public sealed record WallpaperImage(string? Path, WallpaperColors? Colors);
+
 /// <summary>
 /// 壁纸服务：决定显示哪张静态图、播放哪个视频；下载官方当期壁纸，取自选视频的第一帧。
 /// 显示规则在 Core 的 WallpaperSelector 里，这里只负责准备文件、发出事件
@@ -26,11 +29,15 @@ public sealed class WallpaperService(
 
     private int _version;
 
-    public event EventHandler<string?>? ImageChanged;
+    // 读过的壁纸颜色，来回切换时不用再读；文件改过就重新读
+    private readonly Dictionary<(string Path, DateTime Modified), WallpaperColors> _knownColors = [];
+
+    public event EventHandler<WallpaperImage>? ImageChanged;
 
     public event EventHandler<string?>? VideoChanged;
 
-    public event EventHandler<RgbColor?>? AccentChanged;
+    // 第一张图的主题色和明暗；之后换图时颜色随 ImageChanged 一起给
+    public event EventHandler<WallpaperColors>? ColorsChanged;
 
     public event EventHandler<string?>? SloganChanged;
 
@@ -38,7 +45,7 @@ public sealed class WallpaperService(
 
     public string? CurrentVideoPath { get; private set; }
 
-    public RgbColor? CurrentAccent { get; private set; }
+    public WallpaperColors CurrentColors { get; private set; } = new();
 
     public string? CurrentSloganPath { get; private set; }
 
@@ -234,10 +241,30 @@ public sealed class WallpaperService(
             return;
         }
 
+        var hadImage = CurrentImagePath is not null;
         CurrentImagePath = path;
-        ImageChanged?.Invoke(this, path);
 
-        _ = UpdateAccentAsync(path);
+        if (hadImage && path is not null)
+        {
+            _ = ReplaceImageAsync(path);
+            return;
+        }
+
+        ImageChanged?.Invoke(this, new WallpaperImage(path, null));
+        _ = UpdateColorsAsync(path);
+    }
+
+    // 已经有图时先读颜色再通知：新图、主题色、深浅可以一起换
+    private async Task ReplaceImageAsync(string path)
+    {
+        var colors = await GetColorsAsync(path);
+        if (path != CurrentImagePath)
+        {
+            return;
+        }
+
+        CurrentColors = colors;
+        ImageChanged?.Invoke(this, new WallpaperImage(path, colors));
     }
 
     private void SetVideo(string? path)
@@ -320,20 +347,37 @@ public sealed class WallpaperService(
 
     // ===== 取色 =====
 
-    private async Task UpdateAccentAsync(string? path)
+    private async Task UpdateColorsAsync(string? path)
     {
-        var accent = path is null ? null : await ExtractAccentAsync(path);
+        var colors = path is null ? new WallpaperColors() : await GetColorsAsync(path);
 
-        if (path != CurrentImagePath || accent == CurrentAccent)
+        if (path != CurrentImagePath || colors == CurrentColors)
         {
             return;
         }
 
-        CurrentAccent = accent;
-        AccentChanged?.Invoke(this, accent);
+        CurrentColors = colors;
+        ColorsChanged?.Invoke(this, colors);
     }
 
-    private static async Task<RgbColor?> ExtractAccentAsync(string path)
+    private async Task<WallpaperColors> GetColorsAsync(string path)
+    {
+        var key = (path, File.GetLastWriteTimeUtc(path));
+        if (_knownColors.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        var colors = await ReadColorsAsync(path);
+        if (colors.IsBright is not null)
+        {
+            _knownColors[key] = colors;
+        }
+
+        return colors;
+    }
+
+    private static async Task<WallpaperColors> ReadColorsAsync(string path)
     {
         try
         {
@@ -343,7 +387,7 @@ public sealed class WallpaperService(
 
             if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0)
             {
-                return null;
+                return new WallpaperColors();
             }
 
             // 按原图比例算缩小后的高度
@@ -364,13 +408,21 @@ public sealed class WallpaperService(
                 ExifOrientationMode.IgnoreExifOrientation,
                 ColorManagementMode.DoNotColorManage);
 
-            return AccentExtractor.Extract(pixelData.DetachPixelData());
+            var pixels = pixelData.DetachPixelData();
+            bool? isBright = null;
+            if (WallpaperTone.Measure(pixels) is { } brightness)
+            {
+                isBright = WallpaperTone.IsBright(brightness);
+                Log.Info("壁纸", $"平均亮度 {brightness:0.00}，算{(isBright.Value ? "亮" : "暗")}壁纸");
+            }
+
+            return new WallpaperColors(AccentExtractor.Extract(pixels), isBright);
         }
         catch (Exception ex)
         {
             // 文件被删、被占用、格式不支持
             Log.Warning("壁纸", "取色失败", ex);
-            return null;
+            return new WallpaperColors();
         }
     }
 

@@ -48,9 +48,6 @@ public partial class App : Application
         }
 
         var dispatcher = DispatcherQueue.GetForCurrentThread();
-        _dispatcher = dispatcher;
-        AppInstance.GetCurrent().Activated += OnRedirected;
-
         Services = ConfigureServices();
         Log.Start(Services.GetRequiredService<DataPaths>().LogDirectory, LogRoles.Ui, GachaTransfer.EntryVersion());
         UnhandledException += (_, e) =>
@@ -59,7 +56,17 @@ public partial class App : Application
             Log.Flush();
         };
 
+        // 要在读取数据库和启动后台之前
         var background = Services.GetRequiredService<BackgroundLink>();
+        if (!DatabaseRecoveryPrompt.Run(Services.GetRequiredService<IDatabaseRecovery>(), background))
+        {
+            Log.Shutdown();
+            Environment.Exit(0);
+            return;
+        }
+
+        _dispatcher = dispatcher;
+        AppInstance.GetCurrent().Activated += OnRedirected;
         background.EnsureBackground();
         background.OnExitAll(() => dispatcher.TryEnqueue(() => Services.GetRequiredService<WindowHost>().OnExitAll()));
 

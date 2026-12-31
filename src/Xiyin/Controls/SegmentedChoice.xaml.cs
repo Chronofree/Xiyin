@@ -18,6 +18,7 @@ public sealed partial class SegmentedChoice : UserControl
 
     private readonly string _group = Guid.NewGuid().ToString("N");
     private readonly List<RadioButton> _segments = [];
+    private double _segmentMinWidth;
     private bool _syncing;
     private bool _placed;
     private bool _thumbVisible;
@@ -43,6 +44,20 @@ public sealed partial class SegmentedChoice : UserControl
         set => SetValue(OptionsProperty, value);
     }
 
+    /// <summary>每段的最小宽度，几处并排时用来对齐</summary>
+    public double SegmentMinWidth
+    {
+        get => _segmentMinWidth;
+        set
+        {
+            _segmentMinWidth = value;
+            foreach (var segment in _segments)
+            {
+                segment.MinWidth = value;
+            }
+        }
+    }
+
     /// <summary>选中的序号，-1 表示都没选</summary>
     public int SelectedIndex
     {
@@ -61,7 +76,7 @@ public sealed partial class SegmentedChoice : UserControl
         for (var i = 0; i < options.Length; i++)
         {
             var index = i;
-            var segment = new RadioButton { Content = options[i], GroupName = _group, Style = style };
+            var segment = new RadioButton { Content = options[i], GroupName = _group, Style = style, MinWidth = _segmentMinWidth };
             segment.Checked += (_, _) => OnSegmentChecked(index);
             _segments.Add(segment);
             Panel.Children.Add(segment);

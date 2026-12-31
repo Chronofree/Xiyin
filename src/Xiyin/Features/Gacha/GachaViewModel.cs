@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.ApplicationModel.DataTransfer;
 using Xiyin.Core.Common;
 using Xiyin.Core.Community;
 using Xiyin.Core.Gacha;
@@ -16,8 +17,10 @@ public sealed partial class GachaViewModel(
     IGachaCatalogProvider catalogProvider,
     IGachaSettings settings,
     IGachaUpdater updater,
+    IGachaLinkChecker linkChecker,
     IGameWatcher watcher,
     IGachaTransfer transfer,
+    IGachaSheetImporter sheetImporter,
     IGachaFilePicker filePicker,
     IGachaIconSource iconSource,
     CommunityImageCache images,
@@ -31,17 +34,13 @@ public sealed partial class GachaViewModel(
     private DispatcherQueue? _dispatcher;
     private LoadingGate? _loadingGate;
     private IReadOnlyList<string> _playerIds = [];
-    private IReadOnlyList<GachaPoolStats> _allStats = [];
-    private IReadOnlyList<GachaPoolStats> _shownStats = [];
+    private IReadOnlyList<GachaPoolStats> _stats = [];
     private int? _selectedPoolType;
     private IReadOnlyList<GachaRecordRow> _allRows = [];
     private IReadOnlyList<int?> _poolFilterTypes = [];
     private GachaRecordFilter _filter = GachaRecordFilter.Default;
 
     public event EventHandler<Notice>? NoticeRaised;
-
-    // 提示条出现时触发
-    public event EventHandler<Notice>? BannerRaised;
 
     // 选中的卡池和详情都换好之后触发，页面这时播放动画
     public event EventHandler? DetailShown;
@@ -73,29 +72,49 @@ public sealed partial class GachaViewModel(
     [ObservableProperty]
     public partial bool HasSinglePlayer { get; set; }
 
+    // 当前账号有手动或模拟的记录
+    [ObservableProperty]
+    public partial bool HasCompleted { get; set; }
+
     [ObservableProperty]
     public partial string SinglePlayerText { get; set; } = "";
 
     // ===== 卡池与详情 =====
 
+    // 新手卡池以外的卡池
     [ObservableProperty]
-    public partial bool ShowBeginnerPools { get; set; } = true;
+    [NotifyPropertyChangedFor(nameof(CanFoldBeginner), nameof(ShowBeginnerPools))]
+    public partial IReadOnlyList<PoolCardItem> Pools { get; set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BeginnerMenuText))]
-    public partial bool HasBeginnerPools { get; set; }
+    [NotifyPropertyChangedFor(nameof(CanFoldBeginner), nameof(ShowBeginnerPools), nameof(BeginnerCountText))]
+    public partial IReadOnlyList<PoolCardItem> BeginnerPools { get; set; } = [];
 
-    public string BeginnerMenuText => HasBeginnerPools ? "显示新手卡池" : "显示新手卡池（最近没有记录）";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBeginnerPools), nameof(BeginnerGlyph), nameof(BeginnerToggleName))]
+    public partial bool IsBeginnerExpanded { get; set; }
+
+    // 只有新手卡池时不显示折叠标题，直接列出来
+    public bool CanFoldBeginner => Pools.Count > 0 && BeginnerPools.Count > 0;
+
+    public bool ShowBeginnerPools => BeginnerPools.Count > 0 && (IsBeginnerExpanded || !CanFoldBeginner);
+
+    public string BeginnerCountText => GachaText.Count(BeginnerPools.Count);
+
+    public string BeginnerGlyph => IsBeginnerExpanded ? "\uE70D" : "\uE76C";
+
+    public string BeginnerToggleName => IsBeginnerExpanded ? "收起新手卡池" : "展开新手卡池";
+
+    // 全部卡池合计，包括收起的新手卡池
+    [ObservableProperty]
+    public partial string AllPullsText { get; set; } = GachaText.None;
+
+    [ObservableProperty]
+    public partial string AllFiveStarsText { get; set; } = GachaText.None;
 
     // 当前卡池是否不计第一个五星，每个 UID 的每个卡池分别设置
     [ObservableProperty]
     public partial bool SkipFirstFiveStar { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<PoolCardItem> Pools { get; set; } = [];
-
-    [ObservableProperty]
-    public partial bool ShowHiddenHint { get; set; }
 
     [ObservableProperty]
     public partial bool HasDetail { get; set; }
@@ -118,6 +137,10 @@ public sealed partial class GachaViewModel(
     [ObservableProperty]
     public partial bool ShowFiftyFifty { get; set; }
 
+    // 五星平均、UP 平均的悬停说明，没有时为 null
+    [ObservableProperty]
+    public partial string? AverageTooltip { get; set; }
+
     [ObservableProperty]
     public partial string UpAverageText { get; set; } = GachaText.None;
 
@@ -133,13 +156,24 @@ public sealed partial class GachaViewModel(
     [ObservableProperty]
     public partial IReadOnlyList<FiveStarRow> FiveStarRows { get; set; } = [];
 
-    // ===== 总览 / 记录表 =====
+    // ===== 总览 / 记录表 / 五星 =====
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOverview))]
-    public partial bool IsRecordTable { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsOverview), nameof(IsRecordTable), nameof(IsFiveStars))]
+    public partial GachaView View { get; set; }
 
-    public bool IsOverview => !IsRecordTable;
+    public bool IsOverview => View == GachaView.Overview;
+
+    public bool IsRecordTable => View == GachaView.Table;
+
+    public bool IsFiveStars => View == GachaView.FiveStars;
+
+    // 五星页：角色、武器两组，没有的不列
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoCollected))]
+    public partial IReadOnlyList<CollectedSection> CollectedSections { get; set; } = [];
+
+    public bool HasNoCollected => CollectedSections.Count == 0;
 
     [ObservableProperty]
     public partial IReadOnlyList<string> PoolFilterLabels { get; set; } = [];
@@ -165,7 +199,7 @@ public sealed partial class GachaViewModel(
     // ===== 拉取进度 =====
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsIdle), nameof(UpdateButtonText), nameof(CanExportOrDelete))]
+    [NotifyPropertyChangedFor(nameof(IsIdle), nameof(UpdateButtonText), nameof(CanExportOrDelete), nameof(CanCopyLink))]
     [NotifyCanExecuteChangedFor(nameof(UpdateCommand))]
     public partial bool IsUpdating { get; set; }
 
@@ -198,6 +232,86 @@ public sealed partial class GachaViewModel(
 
     public bool IsGameRunning => watcher.State != GameRunState.NotRunning;
 
+    // ===== 复制链接 =====
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCopyLink))]
+    public partial bool IsCheckingLink { get; set; }
+
+    public bool CanCopyLink => IsIdle && !IsCheckingLink;
+
+    // 只影响说明，不影响账号不一致时的确认
+    public bool SkipCopyLinkWarning
+    {
+        get => settings.GetSkipCopyLinkWarning();
+        set => settings.SetSkipCopyLinkWarning(value);
+    }
+
+    // 找到链接并确认有效；不能复制时显示原因，返回 null
+    public async Task<GachaLink?> FindLinkToCopyAsync()
+    {
+        if (!CanCopyLink)
+        {
+            return null;
+        }
+
+        IsCheckingLink = true;
+        HideBanner();
+        NoticeRaised?.Invoke(this, new Notice(NoticeKind.Info, "正在检查链接", ""));
+        try
+        {
+            var check = await Task.Run(() => linkChecker.FindAsync());
+            if (GachaMessages.For(check) is { } notice)
+            {
+                ShowNotice(
+                    notice,
+                    withAction: check.Problem == GachaUpdateKind.LoggingDisabled,
+                    transient: check.Failure is not null);
+            }
+
+            return check.Link;
+        }
+        catch (Exception e)
+        {
+            ShowBanner(new Notice(NoticeKind.Error, "复制失败", e.Message), withAction: false);
+            return null;
+        }
+        finally
+        {
+            IsCheckingLink = false;
+        }
+    }
+
+    // 链接是当前账号的，或还没有账号时返回 null
+    public string? DescribeMismatch(GachaLink link) =>
+        CurrentPlayerId is { } current && current != link.PlayerId
+            ? GachaMessages.CopyLinkMismatch(link.PlayerId, current)
+            : null;
+
+    // 不进剪贴板历史，也不同步到其他设备
+    public void CopyLink(GachaLink link)
+    {
+        try
+        {
+            var package = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
+            package.SetText(link.Url);
+            var options = new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false };
+            if (!Clipboard.SetContentWithOptions(package, options))
+            {
+                ShowNotice(new Notice(NoticeKind.Error, "复制失败", "剪贴板正被其他程序占用，请稍后再试。"), withAction: false, transient: true);
+                return;
+            }
+
+            // 关闭窗口后仍能粘贴
+            Clipboard.Flush();
+            ShowNotice(GachaMessages.LinkCopied(), withAction: false);
+        }
+        catch (Exception e)
+        {
+            ShowNotice(new Notice(NoticeKind.Error, "复制失败", e.Message), withAction: false, transient: true);
+        }
+    }
+
     // ===== 导入、导出、删除 =====
 
     public bool CanExportOrDelete => IsIdle && SelectedPlayerIndex >= 0;
@@ -207,17 +321,28 @@ public sealed partial class GachaViewModel(
 
     public int CurrentRecordCount => _allRows.Count;
 
+    public int CompletedRecordCount => _allRows.Count(r => r.Record.Source != GachaRecordSource.Official);
+
     private string? CurrentPlayerId =>
         SelectedPlayerIndex >= 0 && SelectedPlayerIndex < _playerIds.Count ? _playerIds[SelectedPlayerIndex] : null;
 
-    // 导入成功后切到文件里的账号
-    public async Task ImportAsync()
+    public Task<string?> PickImportFileAsync() => filePicker.PickImportFileAsync();
+
+    // 不能导入时在页面上说明原因
+    public async Task<GachaFileKind> CheckFileAsync(string path)
     {
-        if (await filePicker.PickImportFileAsync() is not { } path)
+        var check = await Task.Run(() => transfer.Check(path));
+        if (GachaMessages.For(check) is { } notice)
         {
-            return;
+            ShowNotice(notice, withAction: false);
         }
 
+        return check.Kind;
+    }
+
+    // 导入成功后切到文件里的账号
+    public async Task ImportDataAsync(string path)
+    {
         var outcome = await Task.Run(() => transfer.Import(path));
         ShowNotice(GachaMessages.For(outcome), withAction: false);
 
@@ -239,6 +364,72 @@ public sealed partial class GachaViewModel(
 
         var outcome = await Task.Run(() => transfer.Export(playerId, path));
         ShowNotice(GachaMessages.For(outcome), withAction: false);
+    }
+
+    // ===== 补全记录 =====
+
+    public async Task SaveTemplateAsync()
+    {
+        if (CurrentPlayerId is not { } playerId
+            || await filePicker.PickTemplateFileAsync(transfer.SuggestedTemplateName(playerId)) is not { } path)
+        {
+            return;
+        }
+
+        var outcome = await Task.Run(() => transfer.ExportTemplate(playerId, path));
+        ShowNotice(GachaMessages.TemplateSaved(outcome), withAction: false);
+    }
+
+    public Task<string?> PickTableFileAsync() => filePicker.PickTableFileAsync();
+
+    // 算出要写入的记录；不用导入或读不了时返回 null，原因显示在页面上
+    public async Task<GachaCompletionPlan?> PrepareCompletionAsync(string path)
+    {
+        if (CurrentPlayerId is not { } playerId)
+        {
+            ShowNotice(GachaMessages.NeedOfficialRecords(), withAction: false);
+            return null;
+        }
+
+        var plan = await Task.Run(() => sheetImporter.Prepare(playerId, path));
+        if (GachaMessages.For(plan) is { } notice)
+        {
+            ShowNotice(notice, withAction: false);
+            return null;
+        }
+
+        return plan;
+    }
+
+    public string DescribeChange(GachaCompletionChange change) => GachaMessages.Describe(change, Catalog);
+
+    public async Task ApplyCompletionAsync(GachaCompletionPlan plan)
+    {
+        var outcome = await Task.Run(() => sheetImporter.Apply(plan));
+        ShowNotice(
+            outcome.Kind == GachaImportKind.Imported ? GachaMessages.Completed(plan) : GachaMessages.For(outcome),
+            withAction: false);
+        await ReloadAsync();
+    }
+
+    public async Task DeleteCompletedAsync()
+    {
+        if (CurrentPlayerId is not { } playerId)
+        {
+            return;
+        }
+
+        try
+        {
+            var count = await Task.Run(() => transfer.DeleteCompleted(playerId));
+            ShowNotice(GachaMessages.CompletedDeleted(count), withAction: false);
+        }
+        catch (Exception e)
+        {
+            ShowBanner(new Notice(NoticeKind.Error, "删除失败", e.Message), withAction: false);
+        }
+
+        await ReloadAsync();
     }
 
     public async Task DeleteCurrentPlayerAsync()
@@ -274,7 +465,7 @@ public sealed partial class GachaViewModel(
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         updater.StateChanged += OnUpdaterStateChanged;
 
-        ShowBeginnerPools = settings.GetShowBeginnerPools();
+        IsBeginnerExpanded = settings.GetBeginnerExpanded();
         if (catalogProvider.OverrideInvalid)
         {
             ShowBanner(GachaMessages.CatalogInvalid(), withAction: false);
@@ -365,7 +556,6 @@ public sealed partial class GachaViewModel(
         IsBannerError = notice.Kind == NoticeKind.Error;
         HasBannerAction = withAction;
         BannerVisible = true;
-        BannerRaised?.Invoke(this, notice);
     }
 
     private void HideBanner() => BannerVisible = false;
@@ -384,11 +574,17 @@ public sealed partial class GachaViewModel(
         _ = ReloadAsync();
     }
 
-    public void SetShowBeginnerPools(bool show)
+    [RelayCommand]
+    private void ToggleBeginner()
     {
-        ShowBeginnerPools = show;
-        settings.SetShowBeginnerPools(show);
-        ApplyStats();
+        IsBeginnerExpanded = !IsBeginnerExpanded;
+        settings.SetBeginnerExpanded(IsBeginnerExpanded);
+
+        // 选中的卡池被收起时换成第一个
+        if (EnsureSelection())
+        {
+            ApplySelection();
+        }
     }
 
     public void SetSkipFirstFiveStar(bool skip)
@@ -414,9 +610,38 @@ public sealed partial class GachaViewModel(
         ApplySelection();
     }
 
-    // ===== 记录表 =====
+    // ===== 五星 =====
 
-    public void SetView(bool recordTable) => IsRecordTable = recordTable;
+    public void SetView(GachaView view)
+    {
+        View = view;
+        LoadCollectedIcons();
+    }
+
+    private void ApplyCollected()
+    {
+        var all = GachaCollection.Summarize(_stats);
+        CollectedSections = new[]
+            {
+                (Title: "角色", Items: all.Where(i => !i.IsWeapon).ToList()),
+                (Title: "武器", Items: all.Where(i => i.IsWeapon).ToList()),
+            }
+            .Where(s => s.Items.Count > 0)
+            .Select(s => new CollectedSection(s.Title, s.Items))
+            .ToList();
+        LoadCollectedIcons();
+    }
+
+    // 打开五星页时才加载图标
+    private void LoadCollectedIcons()
+    {
+        if (IsFiveStars)
+        {
+            LoadIcons(CollectedSections.SelectMany(s => s.Items));
+        }
+    }
+
+    // ===== 记录表 =====
 
     public void SetPoolFilter(int index)
     {
@@ -479,10 +704,11 @@ public sealed partial class GachaViewModel(
         HasSinglePlayer = _playerIds.Count == 1;
         SinglePlayerText = HasSinglePlayer ? PlayerLabels[0] : "";
 
-        _allStats = result.Stats;
+        _stats = GachaPoolOrder.Arrange(result.Stats);
         _allRows = result.Rows;
+        HasCompleted = CompletedRecordCount > 0;
         ApplyStats();
-        ContentStateName = _allStats.Count == 0 ? "Empty" : "Ready";
+        ContentStateName = _stats.Count == 0 ? "Empty" : "Ready";
     }
 
     private LoadResult Load(string? savedPlayer)
@@ -496,40 +722,54 @@ public sealed partial class GachaViewModel(
 
     private void ApplyStats()
     {
-        HasBeginnerPools = _allStats.Any(s => s.Pool.Beginner);
-        _shownStats = GachaPoolOrder.Arrange(_allStats, ShowBeginnerPools);
-        ShowHiddenHint = _shownStats.Count == 0 && _allStats.Count > 0;
+        EnsureSelection();
+        Pools = BuildCards(beginner: false);
+        BeginnerPools = BuildCards(beginner: true);
 
-        if (_selectedPoolType is not { } type || _shownStats.All(s => s.Pool.Type != type))
-        {
-            _selectedPoolType = _shownStats.FirstOrDefault()?.Pool.Type;
-        }
+        var totals = GachaTotals.Of(_stats);
+        AllPullsText = GachaText.Count(totals.Pulls);
+        AllFiveStarsText = GachaText.Count(totals.FiveStars);
 
-        Pools = _shownStats.Select(s => new PoolCardItem(s, SelectPool)).ToList();
         ApplySelection();
         ApplyPoolFilterOptions();
         ApplyRecords();
+        ApplyCollected();
+    }
+
+    private List<PoolCardItem> BuildCards(bool beginner) =>
+        _stats.Where(s => s.Pool.Beginner == beginner).Select(s => new PoolCardItem(s, SelectPool)).ToList();
+
+    // 选中的卡池不在了或被收起时选第一个；换了返回 true
+    private bool EnsureSelection()
+    {
+        var selectable = GachaPoolOrder.Selectable(_stats, IsBeginnerExpanded);
+        if (selectable.Any(s => s.Pool.Type == _selectedPoolType))
+        {
+            return false;
+        }
+
+        _selectedPoolType = selectable.FirstOrDefault()?.Pool.Type;
+        return true;
     }
 
     private void ApplyPoolFilterOptions()
     {
-        _poolFilterTypes = _shownStats.Select(s => (int?)s.Pool.Type).Prepend(null).ToList();
+        _poolFilterTypes = _stats.Select(s => (int?)s.Pool.Type).Prepend(null).ToList();
         if (!_poolFilterTypes.Contains(_filter.PoolType))
         {
             _filter = _filter with { PoolType = null };
         }
 
-        PoolFilterLabels = _shownStats.Select(s => s.Pool.Name).Prepend("全部卡池").ToList();
+        PoolFilterLabels = _stats.Select(s => s.Pool.DisplayName).Prepend("全部卡池").ToList();
         PoolFilterIndex = -1;
         PoolFilterIndex = _poolFilterTypes.ToList().IndexOf(_filter.PoolType);
     }
 
     private void ApplyRecords()
     {
-        var shown = _shownStats.Select(s => s.Pool.Type).ToHashSet();
         var items = _allRows
-            .Where(r => shown.Contains(r.Record.PoolType) && _filter.Matches(r.Record))
-            .Select(r => new RecordRowItem(r, Catalog.Find(r.Record.PoolType).Name))
+            .Where(r => _filter.Matches(r.Record))
+            .Select(r => new RecordRowItem(r, Catalog.Find(r.Record.PoolType).DisplayName))
             .ToList();
 
         RecordRows = items;
@@ -539,12 +779,12 @@ public sealed partial class GachaViewModel(
 
     private void ApplySelection()
     {
-        foreach (var item in Pools)
+        foreach (var item in Pools.Concat(BeginnerPools))
         {
             item.IsSelected = item.Type == _selectedPoolType;
         }
 
-        var stats = _shownStats.FirstOrDefault(s => s.Pool.Type == _selectedPoolType);
+        var stats = _stats.FirstOrDefault(s => s.Pool.Type == _selectedPoolType);
         HasDetail = stats is not null;
         if (stats is null)
         {
@@ -553,7 +793,7 @@ public sealed partial class GachaViewModel(
         }
 
         SkipFirstFiveStar = stats.SkipsFirstFiveStar;
-        DetailTitle = stats.Pool.Name;
+        DetailTitle = stats.Pool.DisplayName;
         DetailRange = GachaText.DateRange(stats.FirstTime, stats.LastTime);
         TotalText = GachaText.Count(stats.Total);
         FiveStarCountText = GachaText.Count(stats.FiveStarCount);
@@ -562,41 +802,43 @@ public sealed partial class GachaViewModel(
         ShowFiftyFifty = stats.Pool.FiftyFifty;
         UpAverageText = GachaText.Average(stats.AveragePullsPerUp);
         WinRateText = GachaText.WinRate(stats.FiftyFiftyWon, stats.FiftyFiftyLost);
-        WinRateTooltip = GachaText.WinRateDetail(stats.FiftyFiftyWon, stats.FiftyFiftyLost);
+        WinRateTooltip = GachaText.WinRateDetail(stats.FiftyFiftyWon, stats.FiftyFiftyLost)
+            + (stats.SkipsFirstFiveStar ? " · " + GachaText.FirstSkipped : "");
+        AverageTooltip = stats.SkipsFirstFiveStar ? GachaText.FirstSkipped : null;
         FiveStarRows = FiveStarRow.Build(stats, DateTimeOffset.Now, FiveStarRows);
-        LoadIcons(FiveStarRows);
+        LoadIcons(FiveStarRows.Where(r => r.IsFiveStar));
         DetailShown?.Invoke(this, EventArgs.Empty);
     }
 
-    private void LoadIcons(IEnumerable<FiveStarRow> rows)
+    private void LoadIcons(IEnumerable<GachaIconItem> items)
     {
-        foreach (var row in rows.Where(r => r.IsFiveStar))
+        foreach (var item in items.Where(i => i.Icon is null))
         {
-            if (_icons.TryGetValue(IconKey(row), out var icon))
+            if (_icons.TryGetValue(IconKey(item), out var icon))
             {
-                row.SetIcon(icon.Image, icon.Shape);
+                item.SetIcon(icon.Image, icon.Shape);
             }
             else
             {
-                _ = LoadIconAsync(row);
+                _ = LoadIconAsync(item);
             }
         }
     }
 
     // 找不到或下载失败时保留首字
-    private async Task LoadIconAsync(FiveStarRow row)
+    private async Task LoadIconAsync(GachaIconItem item)
     {
         try
         {
-            if (await iconSource.FindAsync(row.Name, row.ItemType) is not { } icon
+            if (await iconSource.FindAsync(item.Name, item.ItemType) is not { } icon
                 || await images.GetAsync(icon.Url) is not { } path)
             {
                 return;
             }
 
             var image = new BitmapImage { DecodePixelWidth = IconDecodeWidth, UriSource = new Uri(path) };
-            _icons[IconKey(row)] = (image, icon.Shape);
-            row.SetIcon(image, icon.Shape);
+            _icons[IconKey(item)] = (image, icon.Shape);
+            item.SetIcon(image, icon.Shape);
         }
         catch (Exception)
         {
@@ -604,7 +846,7 @@ public sealed partial class GachaViewModel(
         }
     }
 
-    private static string IconKey(FiveStarRow row) => row.ItemType + "|" + row.Name;
+    private static string IconKey(GachaIconItem item) => item.ItemType + "|" + item.Name;
 
     private sealed record LoadResult(
         IReadOnlyList<string> PlayerIds,

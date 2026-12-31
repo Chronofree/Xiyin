@@ -8,7 +8,8 @@ public sealed record GachaSyncResult(
     int Added,
     IReadOnlyDictionary<int, int> Fetched,
     int? FailedPoolType = null,
-    GachaApiResult? Failure = null);
+    GachaApiResult? Failure = null,
+    GachaAdjustment? Adjustment = null);
 
 public interface IGachaSyncService
 {
@@ -21,6 +22,8 @@ public sealed class GachaSyncService(
     IGachaApi api,
     IGachaRecordStore store,
     ISettingStore settings,
+    IGachaCatalogProvider catalog,
+    TimeProvider time,
     TimeSpan? requestGap = null) : IGachaSyncService
 {
     public const int FirstPoolType = 1;
@@ -59,8 +62,11 @@ public sealed class GachaSyncService(
             fetched[poolType] = assigned.Count;
         }
 
-        var added = store.Merge(records);
+        // 接口返回的从最早一条起没有遗漏
+        var adjustment = new GachaReconciler(catalog.Catalog).Reconcile(store.GetAll(link.PlayerId), records, complete: true);
+        var added = store.Merge(records, adjustment);
         settings.Set(SettingKeys.GachaLastLink, link.Url);
-        return new GachaSyncResult(true, link.PlayerId, added, fetched);
+        new GachaUpdateTimes(settings).Set(link.PlayerId, time.GetUtcNow());
+        return new GachaSyncResult(true, link.PlayerId, added, fetched, Adjustment: adjustment);
     }
 }

@@ -60,6 +60,25 @@ public sealed class AccentGradientTests
         Assert.True(ColorMath.ContrastRatio(g.End, text) >= 3.8);
     }
 
+    [Theory]
+    [InlineData("#898AD2")]
+    [InlineData("#5CC8D0")]
+    [InlineData("#2BA6B5")]
+    [InlineData("#E07A5F")]
+    [InlineData("#8B7BE0")]
+    [InlineData("#5FA36A")]
+    [InlineData("#0B6E78")]
+    [InlineData("#F6D98A")] // 浅黄
+    public void 星环_和按钮分得清_深浅跟着文字(string hex)
+    {
+        var accent = RgbColor.TryParse(hex)!.Value;
+        var text = ColorMath.ChooseTextOn(accent);
+        var g = AccentGradient.For(accent);
+
+        Assert.True(ColorMath.ContrastRatio(g.End, g.Ring) >= 2.4);
+        Assert.Equal(text == ColorMath.White, g.Ring == ColorMath.White);
+    }
+
     [Fact]
     public void 柔光比主题色深()
     {

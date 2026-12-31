@@ -13,6 +13,7 @@ public sealed class LifecycleNames
         LaunchBegan = $@"Local\Xiyin.{scope}.LaunchBegan";
         Collapsed = $@"Local\Xiyin.{scope}.Collapsed";
         ResourcePipe = $"Xiyin.{scope}.Resource";
+        DatabaseBackup = $@"Local\Xiyin.{scope}.DatabaseBackup";
     }
 
     public string Background { get; }
@@ -25,6 +26,9 @@ public sealed class LifecycleNames
 
     // 资源任务的命名管道（管道名不带 Local\ 前缀）
     public string ResourcePipe { get; }
+
+    // 备份数据库时的锁
+    public string DatabaseBackup { get; }
 
     public static string ScopeOf(string dataDirectory)
     {

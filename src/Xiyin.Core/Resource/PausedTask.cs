@@ -6,13 +6,14 @@ using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Resource;
 
-// 退出时暂停着的任务：下次启动后台时恢复成“已暂停”，进度只用于显示
+// 退出时暂停着的任务：下次启动后台时恢复成“已暂停”，进度只用于显示；ByGame：因游戏运行自动暂停
 public sealed record PausedTask(
     ResourceOperation Operation,
     string? TargetVersion,
     ResourceStage Stage,
     long DoneBytes,
-    long TotalBytes)
+    long TotalBytes,
+    bool ByGame = false)
 {
     // 更新、预下载的目标版本要比本地新，校验修复的要和本地一样；除了更新，临时目录里都要有已下载的文件
     public bool IsCurrent(GameInstallInfo? info, StagedDownloads staged)
@@ -67,6 +68,11 @@ public sealed class PausedTaskStore(ISettingStore settings)
             writer.WriteString("stage", progress.Stage.ToString());
             writer.WriteNumber("done", progress.Transfer.DoneBytes);
             writer.WriteNumber("total", progress.Transfer.TotalBytes);
+            if (progress.PausedByGame)
+            {
+                writer.WriteBoolean("byGame", true);
+            }
+
             writer.WriteEndObject();
         }
 
@@ -103,7 +109,9 @@ public sealed class PausedTaskStore(ISettingStore settings)
                 && root.TryGetProperty("done", out var done) && done.TryGetInt64(out var doneBytes)
                 && root.TryGetProperty("total", out var total) && total.TryGetInt64(out var totalBytes))
             {
-                return new PausedTask(operation, root.ReadString("target"), stage, doneBytes, totalBytes);
+                // 旧版的记录没有这一项，当作用户暂停
+                var byGame = root.TryGetProperty("byGame", out var value) && value.ValueKind == JsonValueKind.True;
+                return new PausedTask(operation, root.ReadString("target"), stage, doneBytes, totalBytes, byGame);
             }
         }
         catch (JsonException)

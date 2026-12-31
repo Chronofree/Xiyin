@@ -16,9 +16,9 @@ public static class AboutInfo
     public const string ProjectUrl = "https://github.com/Chronofree/Xiyin";
 
     public const string Disclaimer =
-        "非官方第三方工具，与库洛游戏无关联，也未获得其授权；仅供学习交流，不得用于商业用途；使用产生的后果由使用者自行承担。";
+        "非官方第三方工具，与库洛游戏无关联，也未获得其授权；仅供学习交流，作者不将其用于商业用途；使用产生的后果由使用者自行承担。";
 
-    public const string Privacy = "所有数据只保存在本机，不会上传到任何第三方服务器。";
+    public const string Privacy = "个人数据只保存在本机，不会上传给作者或其他第三方。";
 
     // 随程序发布的组件，以两个项目实际引用的包为准
     public static readonly AboutLink[] Components =
@@ -41,5 +41,6 @@ public static class AboutInfo
         new("Starward", "https://github.com/Scighost/Starward", Note: "界面与架构参考"),
         new("Collapse", "https://github.com/CollapseLauncher/Collapse", Note: "界面与架构参考"),
         new("Snap Hutao", "https://github.com/DGP-Studio/Snap.Hutao", Note: "界面与架构参考"),
+        new("鸣潮抽卡系统简析", "https://www.bilibili.com/read/cv34870533/", Note: "抽卡概率出处，作者一棵平衡树，数据由 WuwaTracker 提供"),
     ];
 }

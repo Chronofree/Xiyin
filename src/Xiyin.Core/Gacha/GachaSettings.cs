@@ -10,9 +10,15 @@ public interface IGachaSettings
 
     void SetSelectedPlayer(string playerId);
 
-    bool GetShowBeginnerPools();
+    // 总览左栏的新手卡池是否展开，默认收起
+    bool GetBeginnerExpanded();
 
-    void SetShowBeginnerPools(bool show);
+    void SetBeginnerExpanded(bool expanded);
+
+    // 复制链接时不再显示说明
+    bool GetSkipCopyLinkWarning();
+
+    void SetSkipCopyLinkWarning(bool skip);
 
     // 每个 UID 的每个卡池分别设置
     bool GetSkipFirstFiveStar(string playerId, int poolType);
@@ -28,11 +34,17 @@ public sealed class GachaSettings(ISettingStore settings) : IGachaSettings
     public void SetSelectedPlayer(string playerId) =>
         settings.Set(SettingKeys.GachaSelectedPlayer, playerId);
 
-    public bool GetShowBeginnerPools() =>
-        !bool.TryParse(settings.Get(SettingKeys.GachaShowBeginnerPools), out var show) || show;
+    public bool GetBeginnerExpanded() =>
+        bool.TryParse(settings.Get(SettingKeys.GachaBeginnerExpanded), out var expanded) && expanded;
 
-    public void SetShowBeginnerPools(bool show) =>
-        settings.Set(SettingKeys.GachaShowBeginnerPools, show.ToString());
+    public void SetBeginnerExpanded(bool expanded) =>
+        settings.Set(SettingKeys.GachaBeginnerExpanded, expanded.ToString());
+
+    public bool GetSkipCopyLinkWarning() =>
+        bool.TryParse(settings.Get(SettingKeys.GachaSkipCopyLinkWarning), out var skip) && skip;
+
+    public void SetSkipCopyLinkWarning(bool skip) =>
+        settings.Set(SettingKeys.GachaSkipCopyLinkWarning, skip.ToString());
 
     // 没单独设置过的卡池沿用旧版的全局开关，升级后统计结果不变
     public bool GetSkipFirstFiveStar(string playerId, int poolType) =>

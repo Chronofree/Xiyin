@@ -1,29 +1,28 @@
 ﻿namespace Xiyin.Core.Theming;
 
 /// <summary>
-/// 浮在壁纸上的底色：灵动岛、信息卡、按钮共用一层，菜单一层。
-/// FloatingTop、FloatingBottom：浮层从上到下由亮到暗，看起来有厚度
+/// 导航、信息卡、按钮、提示、菜单共用的底色：掺壁纸的颜色，和壁纸同一色调。
+/// 颜色只有一种，菜单和提示盖在文字上，不透明度更高
 /// </summary>
-public sealed record SurfaceColors(RgbColor FloatingTop, RgbColor FloatingBottom, RgbColor Menu);
-
-/// <summary>按主题色的色相给中性底色染一点色，和壁纸同一色调</summary>
 public static class SurfacePalette
 {
-    private const double DarkTint = 0.14;
-    private const double LightTint = 0.22;
+    // 壁纸是纯白或纯黑时，次要文字也看得清
+    public const byte DarkAlpha = 0xDB;
+    public const byte LightAlpha = 0xDB;
 
-    // 主题色饱和度低于这个值时，染色按比例减弱，灰色主题色得到灰色底
+    public const byte DarkMenuAlpha = 0xF0;
+    public const byte LightMenuAlpha = 0xF5;
+
+    private const double DarkTint = 0.4;
+    private const double LightTint = 0.5;
+
+    // 壁纸颜色的饱和度低于这个值时，染色按比例减弱，灰色壁纸得到灰色底
     private const double FullTintSaturation = 0.4;
 
-    public static SurfaceColors For(RgbColor accent, bool dark)
+    public static RgbColor For(RgbColor wallpaper, bool dark)
     {
-        var (h, s, _) = ColorMath.ToHsl(accent);
+        var (h, s, _) = ColorMath.ToHsl(wallpaper);
         var tint = (dark ? DarkTint : LightTint) * Math.Min(1, s / FullTintSaturation);
-
-        return dark
-            ? new SurfaceColors(Shade(0.235), Shade(0.2), Shade(0.19))
-            : new SurfaceColors(Shade(1), Shade(0.97), Shade(0.985));
-
-        RgbColor Shade(double lightness) => ColorMath.FromHsl(h, tint, lightness);
+        return ColorMath.FromHsl(h, tint, dark ? 0.14 : 0.955);
     }
 }

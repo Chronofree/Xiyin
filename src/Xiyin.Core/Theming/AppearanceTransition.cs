@@ -1,23 +1,12 @@
 ﻿namespace Xiyin.Core.Theming;
 
-public enum AppearanceTransitionKind
-{
-    None,
-
-    ThemeSnapshot,
-}
-
 public static class AppearanceTransition
 {
-    public static bool IsDark(ThemeMode mode, bool systemIsDark) => mode switch
+    /// <summary>实际用深色还是浅色；变了才需要深浅过渡</summary>
+    public static bool IsDark(ThemeMode mode, bool wallpaperIsBright) => mode switch
     {
         ThemeMode.Light => false,
-        ThemeMode.Dark => true,
-        _ => systemIsDark,
+        ThemeMode.Wallpaper => !wallpaperIsBright,
+        _ => true,
     };
-
-    public static AppearanceTransitionKind Choose(AppearanceOptions from, AppearanceOptions to, bool systemIsDark) =>
-        IsDark(from.Theme, systemIsDark) != IsDark(to.Theme, systemIsDark)
-            ? AppearanceTransitionKind.ThemeSnapshot
-            : AppearanceTransitionKind.None;
 }

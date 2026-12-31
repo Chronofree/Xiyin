@@ -10,11 +10,13 @@ using Color = Windows.UI.Color;
 
 namespace Xiyin.Controls;
 
-// 胶囊形投影：放在按钮模板最下面，大小跟着按钮；也可以跟随指定的形状（灵动岛）
+// 圆角矩形投影：放在按钮模板最下面，大小和圆角跟着按钮；也可以跟随指定的形状（灵动岛）
 public sealed partial class SoftShadow : Canvas
 {
     private const float RestBlur = 8f;
     private const float RestOffset = 2f;
+    private const float LargeBlur = 24f;
+    private const float LargeOffset = 6f;
     private const float PressedBlur = 3f;
     private const float PressedOffset = 1f;
 
@@ -25,6 +27,16 @@ public sealed partial class SoftShadow : Canvas
     public static readonly DependencyProperty IsPressedProperty = DependencyProperty.Register(
         nameof(IsPressed), typeof(bool), typeof(SoftShadow),
         new PropertyMetadata(false, (d, _) => ((SoftShadow)d).UpdateDepth()));
+
+    // 四角不同时取最大的
+    public static readonly DependencyProperty CornersProperty = DependencyProperty.Register(
+        nameof(Corners), typeof(CornerRadius), typeof(SoftShadow),
+        new PropertyMetadata(new CornerRadius(15), (d, _) => ((SoftShadow)d).UpdateCorners()));
+
+    // 大而淡的投影，用于信息卡和展开的导航
+    public static readonly DependencyProperty IsLargeProperty = DependencyProperty.Register(
+        nameof(IsLarge), typeof(bool), typeof(SoftShadow),
+        new PropertyMetadata(false, (d, _) => ((SoftShadow)d).ApplyRestDepth()));
 
     // 写在按钮上：这个按钮不要投影
     public static readonly DependencyProperty IsSuppressedProperty = DependencyProperty.RegisterAttached(
@@ -53,8 +65,7 @@ public sealed partial class SoftShadow : Canvas
         _surface.SourceVisual = _shape;
         _shadow = compositor.CreateDropShadow();
         _shadow.Mask = compositor.CreateSurfaceBrush(_surface);
-        _shadow.BlurRadius = RestBlur;
-        _shadow.Offset = new Vector3(0, RestOffset, 0);
+        ApplyRestDepth();
         _shadow.Color = Colors.Transparent;
         _caster = compositor.CreateSpriteVisual();
         _caster.Shadow = _shadow;
@@ -76,6 +87,18 @@ public sealed partial class SoftShadow : Canvas
         set => SetValue(IsPressedProperty, value);
     }
 
+    public CornerRadius Corners
+    {
+        get => (CornerRadius)GetValue(CornersProperty);
+        set => SetValue(CornersProperty, value);
+    }
+
+    public bool IsLarge
+    {
+        get => (bool)GetValue(IsLargeProperty);
+        set => SetValue(IsLargeProperty, value);
+    }
+
     public static bool GetIsSuppressed(DependencyObject element) => (bool)element.GetValue(IsSuppressedProperty);
 
     public static void SetIsSuppressed(DependencyObject element, bool value) => element.SetValue(IsSuppressedProperty, value);
@@ -86,18 +109,31 @@ public sealed partial class SoftShadow : Canvas
     private void Resize(Vector2 size)
     {
         _pill.Size = size;
-        _pill.CornerRadius = new Vector2(Math.Min(size.X, size.Y) / 2);
+        UpdateCorners();
         _shape.Size = size;
         _surface.SourceSize = size;
         _caster.Size = size;
+    }
+
+    private void UpdateCorners()
+    {
+        var c = Corners;
+        var radius = (float)Math.Max(Math.Max(c.TopLeft, c.TopRight), Math.Max(c.BottomLeft, c.BottomRight));
+        _pill.CornerRadius = new Vector2(Math.Min(radius, Math.Min(_pill.Size.X, _pill.Size.Y) / 2));
+    }
+
+    private void ApplyRestDepth()
+    {
+        _shadow.BlurRadius = IsLarge ? LargeBlur : RestBlur;
+        _shadow.Offset = new Vector3(0, IsLarge ? LargeOffset : RestOffset, 0);
     }
 
     private void UpdateColor() => _shadow.Color = ShadowColor;
 
     private void UpdateDepth()
     {
-        var blur = IsPressed ? PressedBlur : RestBlur;
-        var offset = new Vector3(0, IsPressed ? PressedOffset : RestOffset, 0);
+        var blur = IsPressed ? PressedBlur : IsLarge ? LargeBlur : RestBlur;
+        var offset = new Vector3(0, IsPressed ? PressedOffset : IsLarge ? LargeOffset : RestOffset, 0);
         if (!MotionHelper.AnimationsEnabled)
         {
             _shadow.StopAnimation("BlurRadius");

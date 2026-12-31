@@ -223,6 +223,21 @@ public sealed class ResourceUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task 在别处已更新到新版本_不再打补丁()
+    {
+        var service = CreateService();
+        new GameInstallStore(new FakeGameLocator(_game), _settings, new ResourceBundleReader()).Get();
+        WriteLocal(OfficialRecords.ConfigFileName, Encoding.UTF8.GetBytes(
+            """{"bundles":{"UHD":{"version":"3.8.0","state":"","resourcePacks":["common","uhd"]}}}"""));
+
+        await UpdateAsync(service);
+
+        Assert.Empty(_applier.Calls);
+        Assert.Empty(FileRequests);
+        Assert.Equal(_aOld, System.IO.File.ReadAllBytes(GamePath("Client/a.pak")));
+    }
+
+    [Fact]
     public async Task 用补丁更新_写入版本记录并清理临时目录()
     {
         await UpdateAsync(CreateService());
@@ -337,6 +352,19 @@ public sealed class ResourceUpdateServiceTests : IDisposable
         Assert.False(System.IO.File.Exists(GamePath("Client/old.pak")));
         Assert.Equal(New, RecordedVersion());
         Assert.DoesNotContain(FileRequests, u => u.EndsWith("/w.pak", StringComparison.Ordinal) || u.EndsWith(".krpdiff", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 界面没选模式_沿用上一次的()
+    {
+        var modes = new ResourceModeRequests(_settings);
+        modes.Remember(ResourceMode.Minimal);
+
+        await UpdateAsync(CreateService(modes: modes));
+
+        Assert.Equal(New, RecordedVersion());
+        Assert.DoesNotContain(FileRequests, u => u.EndsWith("/w.pak", StringComparison.Ordinal));
+        Assert.Equal(ResourceMode.Minimal, modes.Last);
     }
 
     [Fact]

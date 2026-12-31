@@ -1,0 +1,51 @@
+name: 问题反馈
+description: 功能不正常、报错或显示有问题
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues 是公开的，请不要上传 `data` 文件夹、抽卡导出文件、抽卡链接，以及能看到 UID 或角色名的截图。
+  - type: input
+    id: version
+    attributes:
+      label: 汐音版本
+      description: 在“关于”页可以看到
+      placeholder: 例如 0.8.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本
+      placeholder: 例如 Windows 11 25H2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 出现问题前做了什么
+      placeholder: |
+        1. 打开抽卡页
+        2. 点“更新记录”
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际看到了什么，原本应该怎样
+      description: 有错误提示时，请写出原文；可以附截图
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: 在“关于”页的“应用维护”里导出最近 3 天的日志，把桌面上的压缩包拖到这里
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 附件和截图里没有 UID、角色名、抽卡链接和 `data` 文件夹
+          required: true

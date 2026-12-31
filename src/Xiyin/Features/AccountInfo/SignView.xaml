@@ -142,7 +142,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                         <Button Width="32"
                                 Height="32"
-                                CornerRadius="16"
+                                CornerRadius="{StaticResource XiyinInnerCornerRadius}"
                                 Style="{StaticResource XiyinCardButtonStyle}"
                                 IsEnabled="{x:Bind ViewModel.CanPreviousMonth, Mode=OneWay}"
                                 Opacity="{x:Bind Dim(ViewModel.CanPreviousMonth), Mode=OneWay}"
@@ -159,7 +159,7 @@
                                    Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
                         <Button Width="32"
                                 Height="32"
-                                CornerRadius="16"
+                                CornerRadius="{StaticResource XiyinInnerCornerRadius}"
                                 Style="{StaticResource XiyinCardButtonStyle}"
                                 IsEnabled="{x:Bind ViewModel.CanNextMonth, Mode=OneWay}"
                                 Opacity="{x:Bind Dim(ViewModel.CanNextMonth), Mode=OneWay}"

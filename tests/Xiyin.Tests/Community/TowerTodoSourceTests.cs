@@ -1,12 +1,12 @@
 ﻿using Microsoft.Data.Sqlite;
 using Xiyin.Core.Community;
-using Xiyin.Core.Game;
 using Xiyin.Core.Storage;
+using Xiyin.Core.Todo;
 using Xiyin.Tests.Fakes;
 
 namespace Xiyin.Tests.Community;
 
-public sealed class TowerReminderTests : IDisposable
+public sealed class TowerTodoSourceTests : IDisposable
 {
     private static readonly TimeSpan Cn = TimeSpan.FromHours(8);
 
@@ -23,9 +23,9 @@ public sealed class TowerReminderTests : IDisposable
     private readonly SqliteTowerRecordStore _towers;
     private readonly InMemorySettingStore _settings = new();
     private readonly ManualTimeProvider _time = new(Now);
-    private readonly TowerReminderService _service;
+    private readonly TodoService _service;
 
-    public TowerReminderTests()
+    public TowerTodoSourceTests()
     {
         Directory.CreateDirectory(_root);
         var database = new XiyinDatabase(Path.Combine(_root, "data.db"));
@@ -35,7 +35,7 @@ public sealed class TowerReminderTests : IDisposable
         var api = new FakeCommunityApi();
         var cache = new AccessTokenCache(_time);
         var data = new CommunityDataService(_accounts, api, new AccessTokenProvider(api, cache), cache, _snapshots, _time);
-        _service = new TowerReminderService(_accounts, data, _towers, _settings, _time);
+        _service = new TodoService([new TowerTodoSource(_accounts, data, _towers)], new FakeRedeemService(), new TodoSettings(_settings), _settings, _time);
 
         _accounts.SaveLogin([new CommunityRole("u1", "r1", "甲")], new CommunityCredential("t", "d"), Now);
     }
@@ -65,10 +65,12 @@ public sealed class TowerReminderTests : IDisposable
     [Fact]
     public void 剩不到2天且没打满_提醒()
     {
-        var items = TowerReminder.Due(Daily(tower: 30, slash: 2), null, Now);
+        var items = TowerTodoSource.Due((Daily(tower: 30, slash: 2), true), null, Now);
 
         var item = Assert.Single(items);
-        Assert.Equal(TowerKind.Slash, item.Kind);
+        Assert.Equal("冥歌海墟", item.Name);
+        Assert.True(item is { IsSoon: true, CanRemind: true, CanMarkDone: false });
+        Assert.Equal(2.0 / 3, item.Ratio);
         Assert.Equal(SlashEnd, item.EndAt);
         Assert.Equal("2/3", item.Progress);
     }
@@ -76,9 +78,9 @@ public sealed class TowerReminderTests : IDisposable
     [Fact]
     public void 打满了或还早_不提醒()
     {
-        Assert.Empty(TowerReminder.Due(Daily(tower: 30, slash: 3), null, Now));
-        Assert.Empty(TowerReminder.Due(Daily(tower: 30, slash: 2), null, SlashEnd.AddDays(-3)));
-        Assert.Empty(TowerReminder.Due(Daily(tower: 30, slash: 2), null, SlashEnd));
+        Assert.Empty(TowerTodoSource.Due((Daily(tower: 30, slash: 3), true), null, Now));
+        Assert.Empty(TowerTodoSource.Due((Daily(tower: 30, slash: 2), true), null, SlashEnd.AddDays(-3)));
+        Assert.Empty(TowerTodoSource.Due((Daily(tower: 30, slash: 2), true), null, SlashEnd));
     }
 
     [Fact]
@@ -86,23 +88,10 @@ public sealed class TowerReminderTests : IDisposable
     {
         var end = Now.AddDays(1);
 
-        var item = Assert.Single(TowerReminder.Due(null, Matrix(end, reward: 9), Now));
+        var item = Assert.Single(TowerTodoSource.Due(null, Matrix(end, reward: 9), Now));
         Assert.Equal("奖励 9/11", item.Progress);
-        Assert.Empty(TowerReminder.Due(null, Matrix(end, reward: 11), Now));
-        Assert.Empty(TowerReminder.Due(null, Matrix(Now.AddDays(5), reward: 9), Now));
-    }
-
-    [Fact]
-    public void 提示文字()
-    {
-        var notice = TowerReminder.Notice(
-            [new TowerReminderItem(TowerKind.Adversity, Now.AddHours(30), "30/36"), new TowerReminderItem(TowerKind.Slash, Now.AddHours(16), "2/3")],
-            "甲",
-            Now);
-
-        Assert.Equal(NoticeKind.Warning, notice.Kind);
-        Assert.Equal("深塔即将结束", notice.Title);
-        Assert.Equal("甲：逆境深塔 30/36（剩余 1 天）、冥歌海墟 2/3（剩余 16 小时）。点击查看。", notice.Text);
+        Assert.Empty(TowerTodoSource.Due(null, Matrix(end, reward: 11), Now));
+        Assert.Empty(TowerTodoSource.Due(null, Matrix(Now.AddDays(5), reward: 9), Now));
     }
 
     [Fact]
@@ -112,16 +101,29 @@ public sealed class TowerReminderTests : IDisposable
 
         Assert.NotNull(_service.Check());
         Assert.Null(_service.Check());
-        Assert.Equal($"slash:{SlashEnd.ToUnixTimeSeconds()}", _settings.Get(SettingKeys.CommunityTowerReminded));
+        Assert.Equal($"slash:{SlashEnd.ToUnixTimeSeconds()}", _settings.Get(SettingKeys.TodoReminded));
     }
 
+    // 设置里的名字和内容都是旧版本写的，不能改
     [Fact]
-    public void 服务_每日数据太旧不判断()
+    public void 旧版本提醒过的_更新后不再提醒()
     {
-        _snapshots.Save(new CommunityRole("u1", "r1", "甲"), SnapshotKinds.Daily, DailyJson(slash: 2), Now.AddHours(-2));
+        _snapshots.Save(new CommunityRole("u1", "r1", "甲"), SnapshotKinds.Daily, DailyJson(slash: 2), Now.AddMinutes(-5));
+        _settings.Set("community.tower.reminded", $"matrix:1790000000,slash:{SlashEnd.ToUnixTimeSeconds()}");
 
         Assert.Null(_service.Check());
-        Assert.Null(_settings.Get(SettingKeys.CommunityTowerReminded));
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(25, 0)]
+    public void 服务_每日数据超过半小时_列出但不提醒_超过一天不列出(int hours, int listed)
+    {
+        _snapshots.Save(new CommunityRole("u1", "r1", "甲"), SnapshotKinds.Daily, DailyJson(slash: 2), Now.AddHours(-hours));
+
+        Assert.Equal(listed, _service.GetList().SoonCount);
+        Assert.Null(_service.Check());
+        Assert.Null(_settings.Get(SettingKeys.TodoReminded));
     }
 
     [Fact]
@@ -134,7 +136,7 @@ public sealed class TowerReminderTests : IDisposable
         var notice = _service.Check();
 
         Assert.NotNull(notice);
-        Assert.Contains("终焉矩阵 奖励 9/11", notice.Text);
+        Assert.Contains("终焉矩阵 奖励 9/11", notice.Notice.Text);
     }
 
     [Fact]

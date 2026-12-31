@@ -22,9 +22,9 @@ public static class BackgroundHost
     // 资源任务停止后等这么久，再整理一次内存
     private static readonly TimeSpan ResourceReleaseDelay = TimeSpan.FromSeconds(10);
 
-    // 启动后过一会儿检查一次缓存，之后每小时看一次有没有到时间
-    private static readonly TimeSpan CacheCleanDelay = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan CacheCleanInterval = TimeSpan.FromHours(1);
+    // 启动后过一会儿检查一次缓存和数据库备份，之后每小时看一次有没有到时间
+    private static readonly TimeSpan MaintenanceDelay = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaintenanceInterval = TimeSpan.FromHours(1);
 
     // 退出时等任务暂停的最长时间
     private static readonly TimeSpan ResourcePauseWait = TimeSpan.FromSeconds(15);
@@ -45,6 +45,14 @@ public static class BackgroundHost
         }
 
         Log.Start(services.GetRequiredService<DataPaths>().LogDirectory, LogRoles.Background, GachaTransfer.EntryVersion());
+
+        // 由主界面提示和恢复，免得两边同时替换文件
+        if (services.GetRequiredService<IDatabaseRecovery>().IsDamaged())
+        {
+            Log.Error("后台", "数据库已损坏，退出");
+            Log.Shutdown();
+            return 1;
+        }
 
         var controller = DispatcherQueueController.CreateOnCurrentThread();
         var queue = controller.DispatcherQueue;
@@ -153,25 +161,33 @@ public static class BackgroundHost
         RestorePausedTask(services, resources);
         var discarder = services.GetRequiredService<DownloadDiscarder>();
         discarder.Start();
+        var autoPause = services.GetRequiredService<PredownloadAutoPause>();
+        _ = autoPause.StartAsync();
         resourceServer.Start();
 
         var cacheCleaner = services.GetRequiredService<ICacheAutoCleaner>();
-        var cacheTimer = queue.CreateTimer();
-        cacheTimer.Interval = CacheCleanDelay;
-        cacheTimer.Tick += (_, _) =>
+        var backup = services.GetRequiredService<IDatabaseBackup>();
+        var maintenanceTimer = queue.CreateTimer();
+        maintenanceTimer.Interval = MaintenanceDelay;
+        maintenanceTimer.Tick += (_, _) =>
         {
-            cacheTimer.Interval = CacheCleanInterval;
-            _ = Task.Run(() => CleanCache(cacheCleaner));
+            maintenanceTimer.Interval = MaintenanceInterval;
+            _ = Task.Run(() =>
+            {
+                CleanCache(cacheCleaner);
+                backup.RunIfDue();
+            });
         };
-        cacheTimer.Start();
+        maintenanceTimer.Start();
 
         Log.Info("后台", "已启动");
         queue.RunEventLoop();
 
-        cacheTimer.Stop();
+        maintenanceTimer.Stop();
         tipTimer.Stop();
         releaseTimer.Stop();
         resourceServer.Dispose();
+        autoPause.Dispose();
         StopResourceTask(resources);
         discarder.DeleteOnExit();
         services.GetRequiredService<PausedTaskStore>().Save(resources.Current);
@@ -204,18 +220,20 @@ public static class BackgroundHost
         }
     }
 
-    // 上次退出时暂停着的任务，恢复成“已暂停”，点继续时重新执行
+    // 上次退出时暂停着的任务，恢复成“已暂停”，点继续时重新执行；因游戏暂停的由 PredownloadAutoPause 继续
     private static void RestorePausedTask(IServiceProvider services, IResourceTaskRunner resources)
     {
         var store = services.GetRequiredService<PausedTaskStore>();
+        var installs = services.GetRequiredService<IGameInstallStore>();
+        installs.Sync();
         if (store.Take() is not { } task
-            || !task.IsCurrent(services.GetRequiredService<IGameInstallStore>().Get(), services.GetRequiredService<StagedDownloads>()))
+            || !task.IsCurrent(installs.Get(), services.GetRequiredService<StagedDownloads>()))
         {
             return;
         }
 
         var job = services.GetRequiredService<ResourceJobFactory>().Create(task.Operation, task.TargetVersion);
-        resources.Restore(job, task.Stage, task.DoneBytes, task.TotalBytes);
+        resources.Restore(job, task.Stage, task.DoneBytes, task.TotalBytes, task.ByGame);
         Log.Info("资源", $"已恢复上次暂停的 {task.Operation} {task.TargetVersion}".TrimEnd());
     }
 

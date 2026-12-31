@@ -56,6 +56,16 @@ public static class ColorMath
         return new RgbColor(Lerp(from.R, to.R, t), Lerp(from.G, to.G, t), Lerp(from.B, to.B, t));
     }
 
+    /// <summary>在 OKLab 里混合：中间颜色比直接混合 RGB 干净</summary>
+    public static RgbColor MixOklab(RgbColor from, RgbColor to, double amount)
+    {
+        var t = Math.Clamp(amount, 0, 1);
+        var (l1, a1, b1) = ToOklab(from);
+        var (l2, a2, b2) = ToOklab(to);
+        var (r, g, b) = OklabToLinear(l1 + (l2 - l1) * t, a1 + (a2 - a1) * t, b1 + (b2 - b1) * t);
+        return new RgbColor(ToSrgbByte(r), ToSrgbByte(g), ToSrgbByte(b));
+    }
+
     /// <summary>转成色相（0～360）、饱和度（0～1）、亮度（0～1）</summary>
     public static (double H, double S, double L) ToHsl(RgbColor color)
     {

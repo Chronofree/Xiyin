@@ -10,6 +10,7 @@ public static class SettingKeys
     public const string LaunchProgram = "launch.program";
     public const string LaunchCustomProgram = "launch.custom_program";
     public const string AppearanceTheme = "appearance.theme";
+    public const string AppearanceWallpaperIsBright = "appearance.wallpaper_is_bright";
     public const string AppearanceAccentColor = "appearance.accent_color";
     public const string AppearanceTextColorDark = "appearance.text_color_dark";
     public const string AppearanceTextColorLight = "appearance.text_color_light";
@@ -21,8 +22,10 @@ public static class SettingKeys
     public const string WindowCloseAction = "window.close_action";
     public const string WindowPlacement = "window.placement";
     public const string GachaLastLink = "gacha.last_link";
+    public const string GachaLastUpdate = "gacha.last_update";
     public const string GachaSelectedPlayer = "gacha.selected_player";
-    public const string GachaShowBeginnerPools = "gacha.show_beginner_pools";
+    public const string GachaBeginnerExpanded = "gacha.beginner_expanded";
+    public const string GachaSkipCopyLinkWarning = "gacha.skip_copy_link_warning";
     public const string GachaSkipFirstFiveStar = "gacha.skip_first_five_star";
     public const string GachaSkipFirstFiveStarPools = "gacha.skip_first_five_star_pools";
     public const string CommunityAutoSign = "community.auto_sign";
@@ -30,14 +33,21 @@ public static class SettingKeys
     public const string CommunitySignReport = "community.sign.report";
     public const string CommunitySelectedAccount = "community.selected_account";
     public const string CommunityTowerLastDone = "community.tower.last_done";
-    public const string CommunityTowerReminded = "community.tower.reminded";
     public const string CommunityBriefingLastDone = "community.briefing.last_done";
+
+    // 沿用以前只有深塔提醒时的名字，更新后不会重复提醒
+    public const string TodoReminded = "community.tower.reminded";
+    public const string TodoDone = "todo.done";
+    public const string TodoMuted = "todo.muted";
+    public const string RedeemState = "redeem.state";
     public const string ResourceLastCheck = "resource.last_check";
     public const string ResourceSpeedLimit = "resource.speed_limit";
+    public const string ResourcePausePredownloadInGame = "resource.pause_predownload_in_game";
     public const string ResourceInstall = "resource.install";
     public const string ResourcePaused = "resource.paused";
     public const string ResourceDiscard = "resource.discard";
     public const string ResourceModeRequest = "resource.mode_request";
+    public const string ResourceLastMode = "resource.last_mode";
     public const string AppUpdateAutoCheck = "app_update.auto_check";
     public const string AppUpdateLastCheck = "app_update.last_check";
     public const string AppUpdateIgnored = "app_update.ignored";

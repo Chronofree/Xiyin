@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
+using Xiyin.Core.Activity;
 using Xiyin.Core.AppUpdate;
 using Xiyin.Core.Community;
 using Xiyin.Core.Gacha;
@@ -7,10 +8,12 @@ using Xiyin.Core.Home;
 using Xiyin.Core.Lifecycle;
 using Xiyin.Core.Net;
 using Xiyin.Core.PlayTime;
+using Xiyin.Core.Redeem;
 using Xiyin.Core.Resource;
 using Xiyin.Core.Screenshot;
 using Xiyin.Core.Storage;
 using Xiyin.Core.Theming;
+using Xiyin.Core.Todo;
 using Xiyin.Core.Wallpaper;
 using Xiyin.Core.Windowing;
 using System.Net;
@@ -25,8 +28,23 @@ public static class ServiceCollectionExtensions
         PlayTimeMode playTimeMode = PlayTimeMode.Record)
     {
         services.AddSingleton(_ => DataPaths.CreateDefault());
-        services.AddSingleton(sp => new XiyinDatabase(sp.GetRequiredService<DataPaths>().DatabasePath));
         services.AddSingleton(sp => new LifecycleNames(sp.GetRequiredService<DataPaths>().DataDirectory));
+        services.AddSingleton<IDatabaseBackup>(sp => new DatabaseBackup(
+            sp.GetRequiredService<DataPaths>().DatabasePath,
+            sp.GetRequiredService<DataPaths>().DatabaseBackupDirectory,
+            sp.GetRequiredService<LifecycleNames>().DatabaseBackup,
+            GachaTransfer.EntryVersion(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IDatabaseRecovery>(sp => new DatabaseRecovery(
+            sp.GetRequiredService<DataPaths>().DatabasePath,
+            sp.GetRequiredService<IDatabaseBackup>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp =>
+        {
+            // 打开时可能会改表结构，更新后要先备份
+            sp.GetRequiredService<IDatabaseBackup>().RunBeforeOpen();
+            return new XiyinDatabase(sp.GetRequiredService<DataPaths>().DatabasePath);
+        });
         services.AddSingleton<ICacheCleaner>(sp => new CacheCleaner(sp.GetRequiredService<DataPaths>()));
         services.AddSingleton<ICacheAutoCleaner, CacheAutoCleaner>();
         services.AddSingleton<ISettingStore, SqliteSettingStore>();
@@ -53,6 +71,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGachaCatalogProvider>(sp => new GachaCatalogProvider(sp.GetRequiredService<DataPaths>()));
         services.AddSingleton<IGachaSettings, GachaSettings>();
         services.AddSingleton<IGachaUpdater, GachaUpdater>();
+        services.AddSingleton<IGachaLinkChecker, GachaLinkChecker>();
         services.AddSingleton<IGachaIconSource>(sp => new GachaIconSource(
             sp.GetRequiredService<HttpClient>(),
             sp.GetRequiredService<DataPaths>().GachaIconIndexPath,
@@ -60,8 +79,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGachaTransfer>(sp => new GachaTransfer(
             sp.GetRequiredService<IGachaRecordStore>(),
             sp.GetRequiredService<ISettingStore>(),
+            sp.GetRequiredService<IGachaCatalogProvider>(),
             sp.GetRequiredService<TimeProvider>(),
             GachaTransfer.EntryVersion()));
+        services.AddSingleton<IGachaSheetImporter>(sp => new GachaSheetImporter(
+            sp.GetRequiredService<IGachaRecordStore>(),
+            sp.GetRequiredService<IGachaCatalogProvider>(),
+            sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ICredentialProtector, DpapiCredentialProtector>();
         services.AddSingleton<ICommunityAccountStore, SqliteCommunityAccountStore>();
         services.AddSingleton<ICommunityApi, CommunityApi>();
@@ -83,7 +107,24 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICommunitySignService, CommunitySignService>();
         services.AddSingleton<ITowerRecordStore, SqliteTowerRecordStore>();
         services.AddSingleton<ITowerService, TowerService>();
-        services.AddSingleton<ITowerReminderService, TowerReminderService>();
+        services.AddSingleton<IActivityService>(sp => new ActivityService(
+            sp.GetRequiredService<HttpClient>(),
+            sp.GetRequiredService<DataPaths>().ActivityCachePath,
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IRedeemApi, RedeemApi>();
+        services.AddSingleton<IRedeemService>(sp => new RedeemService(
+            sp.GetRequiredService<IRedeemApi>(),
+            sp.GetRequiredService<IActivityService>(),
+            sp.GetRequiredService<ICommunityAccountStore>(),
+            sp.GetRequiredService<ISettingStore>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ITodoSettings, TodoSettings>();
+        services.AddSingleton<ITodoSource, WeeklyTodoSource>();
+        services.AddSingleton<ITodoSource, TowerTodoSource>();
+        services.AddSingleton<ITodoSource, ActivityTodoSource>();
+        services.AddSingleton<ITodoSource, GachaTodoSource>();
+        services.AddSingleton<ITodoService, TodoService>();
+        services.AddTransient<IHomeNotices, HomeNotices>();
         services.AddSingleton<IBriefingRecordStore, SqliteBriefingRecordStore>();
         services.AddSingleton<IBriefingService, BriefingService>();
         services.AddSingleton<SignCoordinator>();
@@ -122,6 +163,7 @@ public static class ServiceCollectionExtensions
             FileDownloader.CreateHttpClient(), throttle: sp.GetRequiredService<DownloadThrottle>()));
         services.AddSingleton<IResourceTaskRunner, ResourceTaskRunner>();
         services.AddSingleton<PausedTaskStore>();
+        services.AddSingleton<PredownloadAutoPause>();
         services.AddSingleton<PendingDiscardStore>();
         services.AddSingleton<StagedDownloads>();
         services.AddSingleton<DownloadDiscarder>();

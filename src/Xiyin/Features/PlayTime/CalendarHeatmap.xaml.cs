@@ -10,6 +10,9 @@ public sealed partial class CalendarHeatmap : UserControl
     private const double Gap = 3;
     private const double DayLabelWidth = 24;
 
+    // 月份标签最宽占几列（“2027年1月”）
+    private const int MonthLabelWeeks = 3;
+
     private static readonly TimeSpan ResizeDelay = TimeSpan.FromMilliseconds(150);
 
     // 档位 1 到 4 的透明度
@@ -150,6 +153,15 @@ public sealed partial class CalendarHeatmap : UserControl
             };
             Grid.SetColumn(label, month.Week);
             Grid.SetColumnSpan(label, Math.Min(4, data.Weeks - month.Week));
+
+            // 靠近右边放不下时，改为和最后一列右对齐
+            if (month.Month == 1 && data.Weeks - month.Week < MonthLabelWeeks && data.Weeks >= MonthLabelWeeks)
+            {
+                Grid.SetColumn(label, data.Weeks - MonthLabelWeeks);
+                Grid.SetColumnSpan(label, MonthLabelWeeks);
+                label.HorizontalAlignment = HorizontalAlignment.Right;
+            }
+
             Months.Children.Add(label);
         }
     }

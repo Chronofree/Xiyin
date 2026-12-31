@@ -92,19 +92,6 @@ public static class CommunityOverview
             var left => $"约 {left}后回满",
         };
 
-    // 主页信息卡：“135/240 · 10 小时后满”
-    public static string HomeStamina(DailyItem energy, DateTimeOffset now)
-    {
-        var current = StaminaEstimate.Current(energy, now);
-        var value = $"{current}/{energy.Total}";
-        return TimeToFull(energy, current, now) switch
-        {
-            null => $"{value} · 已满",
-            "" => value,
-            var left => $"{value} · {left}后满",
-        };
-    }
-
     // 距回满的时间（“10 小时”“25 分钟”）；已满返回 null，不知道返回空字符串
     private static string? TimeToFull(DailyItem energy, int current, DateTimeOffset now)
     {
@@ -139,8 +126,9 @@ public static class CommunityOverview
             return "";
         }
 
+        // 不到 2 天写小时，“剩余 1 天”分不清是不是明天就结束
         var left = at - now;
-        if (left >= TimeSpan.FromDays(1))
+        if (left >= TimeSpan.FromDays(2))
         {
             return $"剩余 {(int)left.TotalDays} 天";
         }

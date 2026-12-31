@@ -48,6 +48,7 @@
     {
       "type": 7,
       "name": "新手自选唤取（感恩定向唤取）",
+      "shortName": "感恩定向唤取",
       "fiveStarPity": 80,
       "fourStarPity": 10,
       "fiftyFifty": false,

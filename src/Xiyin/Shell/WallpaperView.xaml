@@ -41,6 +41,6 @@
         <Rectangle x:Name="Overlay" Fill="{ThemeResource XiyinWallpaperOverlayBrush}" Opacity="0" />
 
         <!-- 顶部渐变压暗 -->
-        <Rectangle Height="96" VerticalAlignment="Top" Fill="{ThemeResource XiyinTitleScrimBrush}" />
+        <Rectangle Height="72" VerticalAlignment="Top" Fill="{ThemeResource XiyinTitleScrimBrush}" />
     </Grid>
 </UserControl>

@@ -38,10 +38,10 @@ public sealed partial class BriefingResourceItem(BriefingResourceInfo info) : Ob
     public bool ShowPlaceholder => Icon is null;
 
     // 换成另一期的内容；分布条从同名来源原来的长度开始变
-    public void Show(BriefingResource resource)
+    public void Show(BriefingResource resource, string comparison)
     {
         TotalText = BriefingText.Number(resource.Total);
-        IncreaseText = BriefingText.Increase(resource.Increase);
+        IncreaseText = comparison;
 
         var previous = Sources;
         var max = resource.Sources.Count > 0 ? resource.Sources.Max(s => s.Count) : 0;

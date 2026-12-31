@@ -50,6 +50,17 @@ public sealed class GachaCatalogTests : IDisposable
     }
 
     [Fact]
+    public void 名称太长的卡池有简写_其他显示原名()
+    {
+        var catalog = GachaCatalogProvider.LoadBuiltIn();
+
+        Assert.Equal("感恩定向唤取", catalog.Find(7).DisplayName);
+        Assert.Equal("新手自选唤取（感恩定向唤取）", catalog.Find(7).Name);
+        Assert.Equal("新手自选唤取", catalog.Find(6).DisplayName);
+        Assert.Equal("卡池 14", catalog.Find(14).DisplayName);
+    }
+
+    [Fact]
     public void 解析_没写beginner时不是新手卡池_写了按它()
     {
         var catalog = GachaCatalogParser.Parse("""
@@ -92,6 +103,7 @@ public sealed class GachaCatalogTests : IDisposable
     [InlineData("""{"pools":[{"type":1,"name":"a","fiveStarPity":80,"fourStarPity":10,"fiftyFifty":"yes"}],"standardFiveStars":[]}""")]
     [InlineData("""{"pools":[{"type":1,"name":"a","fiveStarPity":80,"fourStarPity":10,"fiftyFifty":true}],"standardFiveStars":[1104]}""")]
     [InlineData("""{"pools":[{"type":1,"name":"a","fiveStarPity":80,"fourStarPity":10,"fiftyFifty":true,"beginner":"yes"}],"standardFiveStars":[]}""")]
+    [InlineData("""{"pools":[{"type":1,"name":"a","fiveStarPity":80,"fourStarPity":10,"fiftyFifty":true,"shortName":""}],"standardFiveStars":[]}""")]
     public void 格式不对_返回null(string json)
     {
         Assert.Null(GachaCatalogParser.Parse(json));

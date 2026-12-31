@@ -140,6 +140,73 @@ public sealed class GameInstallStoreTests
     }
 
     [Fact]
+    public void Sync_在别处更新过_换成新版本并保存()
+    {
+        var settings = new InMemorySettingStore();
+        var locator = new FakeGameLocator(GameDir);
+        var reader = new CountingBundleReader(Uhd380);
+        var store = new GameInstallStore(locator, settings, reader);
+        store.Get();
+
+        reader.Bundles = [Uhd390];
+
+        Assert.True(store.Sync());
+        Assert.Equal([Uhd390], store.Get()!.Bundles);
+        Assert.Equal([Uhd390], new GameInstallStore(locator, settings, new CountingBundleReader()).Get()!.Bundles);
+        Assert.False(store.Sync());
+    }
+
+    [Fact]
+    public void Sync_只是顺序不同_不算变化()
+    {
+        var reader = new CountingBundleReader(Uhd380, Hd380);
+        var store = new GameInstallStore(new FakeGameLocator(GameDir), new InMemorySettingStore(), reader);
+        store.Get();
+
+        reader.Bundles = [Hd380, Uhd380];
+
+        Assert.False(store.Sync());
+    }
+
+    [Fact]
+    public void Sync_读不到包体或版本_保留原来的记录()
+    {
+        var reader = new CountingBundleReader(Uhd380);
+        var store = new GameInstallStore(new FakeGameLocator(GameDir), new InMemorySettingStore(), reader);
+        store.Get();
+
+        reader.Bundles = [];
+        Assert.False(store.Sync());
+
+        reader.Bundles = [new ResourceBundle("UHD", "uhd")];
+        Assert.False(store.Sync());
+        Assert.Equal([Uhd380], store.Get()!.Bundles);
+    }
+
+    [Fact]
+    public void Sync_文件被占用_不报错_保留原来的记录()
+    {
+        var settings = new InMemorySettingStore();
+        var locator = new FakeGameLocator(GameDir);
+        new GameInstallStore(locator, settings, new CountingBundleReader(Uhd380)).Get();
+        var store = new GameInstallStore(locator, settings, new LockedBundleReader());
+
+        Assert.False(store.Sync());
+        Assert.Equal([Uhd380], store.Get()!.Bundles);
+    }
+
+    [Fact]
+    public void Sync_找不到游戏目录_没有变化()
+    {
+        Assert.False(new GameInstallStore(new FakeGameLocator(null), new InMemorySettingStore(), new CountingBundleReader(Uhd380)).Sync());
+    }
+
+    private sealed class LockedBundleReader : IResourceBundleReader
+    {
+        public IReadOnlyList<ResourceBundle> Read(string gameDirectory) => throw new IOException("文件被占用");
+    }
+
+    [Fact]
     public void Json_写入后读回_内容不变()
     {
         var info = new GameInstallInfo(

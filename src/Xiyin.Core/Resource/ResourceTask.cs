@@ -44,6 +44,7 @@ public enum ResourceError
     Unknown,
 }
 
+// PausedByGame：因游戏运行自动暂停；只在后台进程里有值，不发给界面
 public sealed record ResourceProgress(
     ResourceOperation Operation,
     string? TargetVersion,
@@ -52,7 +53,8 @@ public sealed record ResourceProgress(
     TransferSnapshot Transfer,
     ResourceError Error = ResourceError.None,
     string? ErrorDetail = null,
-    int? AffectedFiles = null);
+    int? AffectedFiles = null,
+    bool PausedByGame = false);
 
 // 任务出错，Detail 一般是出错的文件
 public sealed class ResourceTaskException(ResourceError error, string? detail = null, Exception? inner = null)

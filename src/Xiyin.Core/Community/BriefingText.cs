@@ -21,6 +21,13 @@ public static class BriefingText
         : increase.StartsWith('-') ? $"比上期 {increase}"
         : $"比上期 +{increase}";
 
+    // 和官方一样最多保留一位小数，如“57.9%”“-56.3%”
+    public static string ChangePercent(long current, long previous)
+    {
+        var change = Math.Round((current - previous) * 100.0 / previous, 1, MidpointRounding.AwayFromZero);
+        return change == 0 ? "0%" : change.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+    }
+
     public static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
 
     // 图标下载不到时显示的简短名称

@@ -20,6 +20,9 @@ public enum GachaExchangeError
     InvalidRecord,
 
     IdMismatch,
+
+    // 数据表格，原因在 Detail 里
+    InvalidSheet,
 }
 
 public sealed record GachaExchangeParseResult(
@@ -79,6 +82,11 @@ public static class GachaExchange
                 writer.WriteString("item_type", record.ItemType);
                 writer.WriteString("rank_type", record.Rank.ToString(Invariant));
                 writer.WriteString("count", record.Count.ToString(Invariant));
+                if (SourceKey(record.Source) is { } source)
+                {
+                    writer.WriteString("source", source);
+                }
+
                 writer.WriteEndObject();
             }
 
@@ -198,6 +206,22 @@ public static class GachaExchange
             return (null, "count 不是正整数");
         }
 
+        var source = GachaRecordSource.Official;
+        if (item.TryGetProperty("source", out _))
+        {
+            switch (item.ReadStringOrNumber("source"))
+            {
+                case "manual":
+                    source = GachaRecordSource.Manual;
+                    break;
+                case "simulated":
+                    source = GachaRecordSource.Simulated;
+                    break;
+                default:
+                    return (null, "source 应为 manual 或 simulated");
+            }
+        }
+
         var record = new GachaRecord(
             uid,
             item.ReadStringOrNumber("id")!,
@@ -207,7 +231,16 @@ public static class GachaExchange
             item.ReadStringOrNumber("name")!,
             item.ReadStringOrNumber("item_type")!,
             rank,
-            count);
+            count,
+            source);
         return (record, "");
     }
+
+    // 官方记录不写来源，和以前的文件一样
+    private static string? SourceKey(GachaRecordSource source) => source switch
+    {
+        GachaRecordSource.Manual => "manual",
+        GachaRecordSource.Simulated => "simulated",
+        _ => null,
+    };
 }

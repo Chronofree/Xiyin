@@ -22,8 +22,10 @@ public static class Motion
     public static readonly TimeSpan SegmentSlide = Fast;     // 分段选择：底块滑到新选项
     public static readonly TimeSpan SegmentFade = Fast;      // 分段选择：没有选项可滑时底块淡入淡出
     public static readonly TimeSpan WeekBandSlide = Standard; // 时长页柱状图：周底色滑到另一周
-    public static readonly TimeSpan SelectionSlide = Standard; // 抽卡页：选中框滑到另一个卡池
+    public static readonly TimeSpan SelectionSlide = Standard; // 选中底色滑到另一项：抽卡页的卡池、设置页的分组
     public static readonly TimeSpan NumberRoll = Standard;    // 数字滚动到新值（RollingText）
+    public static readonly TimeSpan CheckHold = Standard;     // 待办打勾后停多久再移走
+    public static readonly TimeSpan CopiedHold = TimeSpan.FromSeconds(2);        // “已复制”停多久：给人看的，不归档
     public static readonly TimeSpan BarStretch = Slow;        // 条变到新长度（DataBar）
     public const float PageEnterOffset = 12f;     // 列表项、截图翻页的位移
     public const float ButtonPressScale = 0.97f;  // 普通按钮按下
@@ -34,6 +36,8 @@ public static class Motion
 
     // 会动的图标（MotionIcon）
     public static readonly TimeSpan SpinTurn = TimeSpan.FromSeconds(1);  // 转一圈
+    public static readonly TimeSpan RingTurn = TimeSpan.FromSeconds(4); // 光点绕星环一圈：循环动画，不归档
+    public const float CheckPopScale = 0.7f;        // 打勾和取消时方框弹一下
     public const float IconPopScale = 0.6f;         // 换图标时从这个大小弹到原大小
 
     // 页面里的卡片和数字：依次上浮淡入；翻页时内容从翻页方向滑入

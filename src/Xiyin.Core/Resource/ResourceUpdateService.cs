@@ -15,7 +15,7 @@ public interface IResourceUpdateService
 // 游戏更新：核对已下载的补丁 → 下载补丁 → 逐组合成、放进游戏目录 → 整个替换的文件 → 删除旧文件 → 写版本记录
 // 预下载：只下载补丁，不动游戏文件
 // 已安装的包体一起处理，共用的资源包只处理一次
-// 精简模式跳过清单标记的资源；界面刚选的模式优先，继续或预下载后更新时沿用进度记录里的模式
+// 精简模式跳过清单标记的资源；界面刚选的模式优先，继续或预下载后更新时沿用进度记录里的，都没有时沿用上一次的
 public sealed class ResourceUpdateService(
     IGameInstallStore installs,
     IResourceIndexSource indexSource,
@@ -171,6 +171,8 @@ public sealed class ResourceUpdateService(
 
     private async Task<Plan?> PlanAsync(bool predownload, CancellationToken token)
     {
+        // 可能刚用别的启动器更新过，按旧版本打补丁会出错
+        installs.Sync();
         var info = installs.Get() ?? throw new ResourceTaskException(ResourceError.GameNotFound);
         if (InstalledPacks.LowestOf(info.Bundles) is null)
         {
@@ -227,13 +229,15 @@ public sealed class ResourceUpdateService(
 
     private ResourceMode ResolveMode(UpdateJournal journal, string target)
     {
-        if (modes?.Take(target) is { } requested)
+        var requested = modes?.Take(target);
+        var mode = requested ?? journal.Mode ?? modes?.Last ?? ResourceMode.Full;
+        if (requested is not null || mode != (journal.Mode ?? ResourceMode.Full))
         {
-            journal.SetMode(requested);
-            return requested;
+            journal.SetMode(mode);
         }
 
-        return journal.Mode ?? ResourceMode.Full;
+        modes?.Remember(mode);
+        return mode;
     }
 
     private static IEnumerable<PatchGroup> PendingGroups(PackWork work, UpdateJournal journal, ResourceMode mode) =>

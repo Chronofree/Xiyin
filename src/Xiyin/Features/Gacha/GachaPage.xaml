@@ -35,22 +35,30 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-        <ScrollViewer x:Name="PageScroller">
-            <StackPanel Padding="{StaticResource XiyinPagePadding}" Spacing="16">
+        <!-- 上面是工具栏、进度和提示条，下面的内容占满剩余高度，各自滚动 -->
+        <Grid Padding="{StaticResource XiyinPagePadding}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-                <!-- 工具栏：与灵动岛同一行，左边视图切换，右边账号、更新记录、更多 -->
-                <Grid>
+            <StackPanel Spacing="16">
+
+                <!-- 工具栏：左边视图切换，右边账号、更新记录、更多 -->
+                <Grid Height="{StaticResource XiyinToolbarHeight}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
-                        <SelectorBar x:Name="ViewBar"
+                        <SelectorBar x:Name="ViewBar" Padding="0" VerticalAlignment="Center"
                                      Visibility="Collapsed"
                                      SelectionChanged="ViewBar_SelectionChanged">
-                            <SelectorBarItem x:Name="OverviewItem" Text="总览" IsSelected="True" />
-                            <SelectorBarItem x:Name="TableItem" Text="记录表" />
+                            <!-- 顺序和 GachaView 一致 -->
+                            <SelectorBarItem Text="总览" IsSelected="True" />
+                            <SelectorBarItem Text="记录表" />
+                            <SelectorBarItem Text="五星" />
                         </SelectorBar>
                     </StackPanel>
 
@@ -63,6 +71,10 @@
                                    Visibility="{x:Bind ViewModel.HasSinglePlayer, Mode=OneWay}" />
                         <ComboBox x:Name="PlayerBox"
                                   MinWidth="160"
+                                  Height="36"
+                                  CornerRadius="{StaticResource XiyinControlCornerRadius}"
+                                  Background="{ThemeResource XiyinFloatingBrush}"
+                                  BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}"
                                   VerticalAlignment="Center"
                                   ItemsSource="{x:Bind ViewModel.PlayerLabels, Mode=OneWay}"
                                   SelectedIndex="{x:Bind ViewModel.SelectedPlayerIndex, Mode=OneWay}"
@@ -92,6 +104,13 @@
                                             <FontIcon Glyph="&#xE71B;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="复制链接"
+                                                    IsEnabled="{x:Bind ViewModel.CanCopyLink, Mode=OneWay}"
+                                                    Click="CopyLink_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8C8;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutItem Text="导入…"
                                                     IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
                                                     Click="Import_Click">
@@ -106,16 +125,22 @@
                                             <FontIcon Glyph="&#xEDE1;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
-                                    <MenuFlyoutSeparator />
-                                    <!-- 勾放在图标列，不单独占一列 -->
-                                    <MenuFlyoutItem Text="{x:Bind ViewModel.BeginnerMenuText, Mode=OneWay}"
-                                                    IsEnabled="{x:Bind ViewModel.HasBeginnerPools, Mode=OneWay}"
-                                                    Click="BeginnerItem_Click">
+                                    <MenuFlyoutItem Text="补全记录…"
+                                                    IsEnabled="{x:Bind ViewModel.CanExportOrDelete, Mode=OneWay}"
+                                                    Click="Complete_Click">
                                         <MenuFlyoutItem.Icon>
-                                            <FontIcon Glyph="&#xE73E;" Visibility="{x:Bind ViewModel.ShowBeginnerPools, Mode=OneWay}" />
+                                            <FontIcon Glyph="&#xE70F;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="删除补全的记录…"
+                                                    IsEnabled="{x:Bind ViewModel.CanExportOrDelete, Mode=OneWay}"
+                                                    Visibility="{x:Bind ViewModel.HasCompleted, Mode=OneWay}"
+                                                    Click="DeleteCompleted_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE7A7;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutItem Text="删除此账号的记录…"
                                                     IsEnabled="{x:Bind ViewModel.CanExportOrDelete, Mode=OneWay}"
                                                     Click="DeletePlayer_Click">
@@ -146,64 +171,70 @@
                                     CloseCommand="{x:Bind ViewModel.DismissBannerCommand}"
                                     controls:Reveal.IsOpen="{x:Bind ViewModel.BannerVisible, Mode=OneWay}"
                                     Visibility="Collapsed" />
-
-                <controls:StatusCard x:Name="LoadingCard" Kind="Loading" Visibility="Collapsed" />
-
-                <!-- 出错 -->
-                <controls:StatusCard x:Name="ErrorCard"
-                                     Kind="Error"
-                                     Title="读取本地记录失败"
-                                     Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
-                                     Visibility="Collapsed">
-                    <controls:StatusCard.Actions>
-                        <Button Content="重试" Style="{StaticResource XiyinSmallCardPillButtonStyle}" Click="Retry_Click" />
-                    </controls:StatusCard.Actions>
-                </controls:StatusCard>
-
-                <!-- 空状态 -->
-                <controls:StatusCard x:Name="EmptyCard"
-                                     Kind="Accent"
-                                     Glyph="&#xE8FD;"
-                                     Title="暂无抽卡记录"
-                                     Text="汐音从游戏日志中读取唤取记录链接，通过官方接口获取最近 6 个月的记录，并保存在本机。"
-                                     Visibility="Collapsed">
-                    <controls:StatusCard.Body>
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="1. 在游戏中打开一次「唤取 → 唤取记录」"
-                                       FontSize="13"
-                                       TextWrapping="Wrap"
-                                       Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
-                            <TextBlock Text="2. 返回汐音，点击“从游戏获取”"
-                                       FontSize="13"
-                                       TextWrapping="Wrap"
-                                       Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
-                        </StackPanel>
-                    </controls:StatusCard.Body>
-                    <controls:StatusCard.Actions>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="从游戏获取"
-                                    Style="{StaticResource XiyinSmallAccentPillButtonStyle}"
-                                    Command="{x:Bind ViewModel.UpdateCommand}"
-                                    Opacity="{x:Bind Dim(ViewModel.IsIdle), Mode=OneWay}" />
-                            <Button Content="粘贴链接"
-                                    Style="{StaticResource XiyinSmallCardPillButtonStyle}"
-                                    IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                                    Click="PasteLink_Click" />
-                            <Button Content="导入文件"
-                                    Style="{StaticResource XiyinSmallCardPillButtonStyle}"
-                                    IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                                    Click="Import_Click" />
-                        </StackPanel>
-                    </controls:StatusCard.Actions>
-                </controls:StatusCard>
-
-                <!-- 有记录时的内容 -->
-                <StackPanel x:Name="ContentPanel" Spacing="16" Visibility="Collapsed">
-                    <local:GachaOverviewView x:Name="OverviewPane" Visibility="{x:Bind ViewModel.IsOverview, Mode=OneWay}" />
-                    <local:GachaTableView x:Name="TablePane" Visibility="{x:Bind ViewModel.IsRecordTable, Mode=OneWay}" />
-                </StackPanel>
             </StackPanel>
-        </ScrollViewer>
+
+            <!-- 加载中、出错、没有记录 -->
+            <ScrollViewer Grid.Row="1" Margin="0,16,0,0">
+                <StackPanel>
+                    <controls:StatusCard x:Name="LoadingCard" Kind="Loading" Visibility="Collapsed" />
+
+                    <!-- 出错 -->
+                    <controls:StatusCard x:Name="ErrorCard"
+                                         Kind="Error"
+                                         Title="读取本地记录失败"
+                                         Text="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
+                                         Visibility="Collapsed">
+                        <controls:StatusCard.Actions>
+                            <Button Content="重试" Style="{StaticResource XiyinSmallCardPillButtonStyle}" Click="Retry_Click" />
+                        </controls:StatusCard.Actions>
+                    </controls:StatusCard>
+
+                    <!-- 空状态 -->
+                    <controls:StatusCard x:Name="EmptyCard"
+                                         Kind="Accent"
+                                         Glyph="&#xE8FD;"
+                                         Title="暂无抽卡记录"
+                                         Text="汐音从游戏日志中读取唤取记录链接，通过官方接口获取最近 6 个月的记录，并保存在本机。"
+                                         Visibility="Collapsed">
+                        <controls:StatusCard.Body>
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="1. 在游戏中打开一次「唤取 → 唤取记录」"
+                                           FontSize="13"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                                <TextBlock Text="2. 返回汐音，点击“从游戏获取”"
+                                           FontSize="13"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                            </StackPanel>
+                        </controls:StatusCard.Body>
+                        <controls:StatusCard.Actions>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="从游戏获取"
+                                        Style="{StaticResource XiyinSmallAccentPillButtonStyle}"
+                                        Command="{x:Bind ViewModel.UpdateCommand}"
+                                        Opacity="{x:Bind Dim(ViewModel.IsIdle), Mode=OneWay}" />
+                                <Button Content="粘贴链接"
+                                        Style="{StaticResource XiyinSmallCardPillButtonStyle}"
+                                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                        Click="PasteLink_Click" />
+                                <Button Content="导入文件"
+                                        Style="{StaticResource XiyinSmallCardPillButtonStyle}"
+                                        IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                        Click="Import_Click" />
+                            </StackPanel>
+                        </controls:StatusCard.Actions>
+                    </controls:StatusCard>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 有记录时的内容 -->
+            <Grid x:Name="ContentPanel" Grid.Row="1" Margin="0,16,0,0" Visibility="Collapsed">
+                <local:GachaOverviewView x:Name="OverviewPane" Visibility="{x:Bind ViewModel.IsOverview, Mode=OneWay}" />
+                <local:GachaTableView x:Name="TablePane" Visibility="{x:Bind ViewModel.IsRecordTable, Mode=OneWay}" />
+                <local:GachaFiveStarView x:Name="FiveStarPane" Visibility="{x:Bind ViewModel.IsFiveStars, Mode=OneWay}" />
+            </Grid>
+        </Grid>
 
         <controls:Toast x:Name="Toast"
                         Margin="0,76,36,0"

@@ -22,7 +22,11 @@ public enum AppPage
     About,
 }
 
-public sealed record AppPageInfo(AppPage Page, string Glyph, string Name, Type PageType);
+// ShortName：导航里放不下全名时用的简写
+public sealed record AppPageInfo(AppPage Page, string Glyph, string Name, Type PageType, string? ShortName = null)
+{
+    public string NavName => ShortName ?? Name;
+}
 
 public static class AppPages
 {
@@ -33,7 +37,7 @@ public static class AppPages
         new(AppPage.Gacha, "\uE734", "抽卡", typeof(GachaPage)),
         new(AppPage.PlayTime, "\uE823", "时长", typeof(PlayTimePage)),
         new(AppPage.Screenshot, "\uE722", "截图", typeof(ScreenshotPage)),
-        new(AppPage.AccountInfo, "\uE716", "账号信息", typeof(AccountInfoPage)),
+        new(AppPage.AccountInfo, "\uE77B", "账号信息", typeof(AccountInfoPage), "账号"),
         new(AppPage.Resource, "\uE896", "资源", typeof(ResourcePage)),
         new(AppPage.Setting, "\uE713", "设置", typeof(SettingPage)),
         new(AppPage.About, "\uE946", "关于", typeof(AboutPage)),

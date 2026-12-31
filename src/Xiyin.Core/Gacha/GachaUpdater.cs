@@ -189,30 +189,17 @@ public sealed class GachaUpdater(
 
     private async Task<GachaUpdateOutcome> RunFromLogAsync()
     {
-        var directory = locator.Locate();
-        var fromLog = directory is null ? null : logReader.FindLink(directory);
-        if (fromLog is { Status: GachaLinkStatus.Found, Link: { } link })
+        var found = GachaLinkLookup.Find(locator, logReader, sync);
+        if (found.Link is not { } link)
         {
-            return await RunWithLinkAsync(link, GachaLinkSource.Log);
+            return new GachaUpdateOutcome(found.Guidance ?? GachaUpdateKind.NeedOpenRecord);
         }
 
-        var guidance = fromLog?.Status switch
-        {
-            null => GachaUpdateKind.NoGameDirectory,
-            GachaLinkStatus.LoggingDisabled => GachaUpdateKind.LoggingDisabled,
-            GachaLinkStatus.LogUnreadable => GachaUpdateKind.LogUnreadable,
-            _ => GachaUpdateKind.NeedOpenRecord,
-        };
-
-        if (sync.GetSavedLink() is not { } saved)
-        {
-            return new GachaUpdateOutcome(guidance);
-        }
-
-        var outcome = await RunWithLinkAsync(saved, GachaLinkSource.Saved);
-        return outcome is { Kind: GachaUpdateKind.SyncFailed, Sync.Failure.Status: GachaApiStatus.ServerError }
-            ? new GachaUpdateOutcome(guidance, GachaLinkSource.Saved, outcome.Sync, SavedLinkExpired: true)
-            : outcome;
+        var outcome = await RunWithLinkAsync(link, found.Source);
+        return found.Guidance is { } guidance
+            && outcome is { Kind: GachaUpdateKind.SyncFailed, Sync.Failure.Status: GachaApiStatus.ServerError }
+                ? new GachaUpdateOutcome(guidance, found.Source, outcome.Sync, SavedLinkExpired: true)
+                : outcome;
     }
 
     private async Task<GachaUpdateOutcome> RunWithLinkAsync(GachaLink link, GachaLinkSource source)

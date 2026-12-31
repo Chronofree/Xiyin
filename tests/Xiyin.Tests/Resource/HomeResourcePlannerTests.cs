@@ -205,8 +205,33 @@ public sealed class HomeResourcePlannerTests
     [InlineData(ResourceOperation.Repair, false, false, false)]
     public void 开始前是否选模式(ResourceOperation operation, bool predownloaded, bool interrupted, bool asks)
     {
-        Assert.Equal(asks, ResourceSpace.AsksMode(operation, new ResourceStaging(predownloaded, interrupted)));
+        var check = ModeCheck("3.9.0", "4.0.0");
+
+        Assert.Equal(asks, ResourceSpace.AsksMode(operation, check, new ResourceStaging(predownloaded, interrupted)));
     }
+
+    [Theory]
+    [InlineData("4.0.0", "4.0.1", false)]
+    [InlineData("4.0.1", "4.0.3", false)]
+    [InlineData("4.0.1", "4.1.0", true)]
+    [InlineData("3.9.0", "4.0.0", true)]
+    [InlineData("4.0.0", "未知", true)]
+    public void 版本内的小更新_不选模式(string from, string to, bool asks)
+    {
+        Assert.Equal(asks, ResourceSpace.AsksMode(ResourceOperation.Update, ModeCheck(from, to), ResourceStaging.None));
+    }
+
+    [Fact]
+    public void 没有精简大小_不选模式()
+    {
+        var check = ModeCheck("3.9.0", "4.0.0") with { Minimal = null };
+
+        Assert.False(ResourceSpace.AsksMode(ResourceOperation.Update, check, ResourceStaging.None));
+    }
+
+    private static ResourceCheckResult ModeCheck(string from, string to) =>
+        new(ResourceCheckState.UpdateAvailable, DateTimeOffset.UnixEpoch, LocalVersion: from, TargetVersion: to,
+            Minimal: new MinimalSizes(4 * Gb, 6 * Gb));
 
     [Fact]
     public void 点预下载_空间不够_打开资源管理页()

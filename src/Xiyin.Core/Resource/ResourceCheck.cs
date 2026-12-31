@@ -109,6 +109,11 @@ public static class ResourceUpdatePlanner
             ? r > l
             : !string.Equals(remote, local, StringComparison.OrdinalIgnoreCase);
 
+    // 同一个大版本内的小更新，例如 4.0.0 → 4.0.1；认不出版本号时不算
+    public static bool IsMinorUpdate(string? from, string? to) =>
+        Version.TryParse(from, out var f) && Version.TryParse(to, out var t)
+        && f.Major == t.Major && f.Minor == t.Minor;
+
     private static List<PackPlan> PlanPacks(InstalledPacks installed) =>
         installed.Outdated().Select(p => PlanPack(p, installed.LocalVersionOf(p))).ToList();
 

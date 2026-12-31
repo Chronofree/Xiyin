@@ -62,7 +62,8 @@ public interface IResourceTaskRunner
     // 已有任务在执行时返回 false
     bool Start(ResourceJob job);
 
-    void Pause();
+    // byGame：因游戏运行自动暂停；用户也暂停了时算用户暂停
+    void Pause(bool byGame = false);
 
     // 暂停或出错的任务重新执行
     bool Resume();
@@ -71,7 +72,7 @@ public interface IResourceTaskRunner
     void Cancel();
 
     // 恢复上次退出时暂停的任务，状态为已暂停；已有任务时返回 false
-    bool Restore(ResourceJob job, ResourceStage stage, long doneBytes, long totalBytes);
+    bool Restore(ResourceJob job, ResourceStage stage, long doneBytes, long totalBytes, bool pausedByGame = false);
 
     // 等当前这次执行结束（测试和退出时用）
     Task WaitAsync();
@@ -88,6 +89,7 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
     private Task _running = Task.CompletedTask;
     private ResourceTaskStatus _status;
     private bool _cancelRequested;
+    private bool _pausedByGame;
     private ResourceError _error;
     private string? _errorDetail;
 
@@ -109,7 +111,8 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
                         _context.Transfer.Sample(),
                         _error,
                         _errorDetail,
-                        _context.AffectedFiles);
+                        _context.AffectedFiles,
+                        _status == ResourceTaskStatus.Paused && _pausedByGame);
             }
         }
     }
@@ -132,15 +135,27 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
         return true;
     }
 
-    public void Pause()
+    public void Pause(bool byGame = false)
     {
         lock (_lock)
         {
             if (_status == ResourceTaskStatus.Running)
             {
+                // 已经在停止的任务，不能再改成因游戏暂停
+                _pausedByGame = byGame && (_pausedByGame || _cancellation is { IsCancellationRequested: false });
                 _cancellation?.Cancel();
+                return;
             }
+
+            if (byGame || !_pausedByGame || _status != ResourceTaskStatus.Paused)
+            {
+                return;
+            }
+
+            _pausedByGame = false;
         }
+
+        Changed?.Invoke();
     }
 
     public bool Resume()
@@ -162,7 +177,7 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
         return true;
     }
 
-    public bool Restore(ResourceJob job, ResourceStage stage, long doneBytes, long totalBytes)
+    public bool Restore(ResourceJob job, ResourceStage stage, long doneBytes, long totalBytes, bool pausedByGame = false)
     {
         lock (_lock)
         {
@@ -176,6 +191,7 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
             _context.Restore(stage, totalBytes, doneBytes);
             _status = ResourceTaskStatus.Paused;
             _cancelRequested = false;
+            _pausedByGame = pausedByGame;
             _error = ResourceError.None;
             _errorDetail = null;
         }
@@ -235,6 +251,7 @@ public sealed class ResourceTaskRunner(TimeProvider time) : IResourceTaskRunner
         _context = new ResourceTaskContext(time, () => Changed?.Invoke());
         _status = ResourceTaskStatus.Running;
         _cancelRequested = false;
+        _pausedByGame = false;
         _error = ResourceError.None;
         _errorDetail = null;
         _running = RunAsync(_job!, _context, _cancellation.Token);

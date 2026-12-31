@@ -64,6 +64,9 @@ public static class JsonRead
             ? value.GetBoolean()
             : null;
 
+    public static JsonElement? ReadObject(this JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object ? value : null;
+
     // 数组里的对象；其他类型的项跳过，没有时返回空列表
     public static IReadOnlyList<JsonElement> ReadObjects(this JsonElement element, string name) =>
         element.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array

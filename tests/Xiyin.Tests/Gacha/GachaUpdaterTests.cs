@@ -13,9 +13,9 @@ public sealed class GachaUpdaterTests
     private static readonly GachaLink ManualLink = GachaSamples.Link with { Url = "manual-link" };
 
     private readonly FakeGameLocator _locator = new(GameDirectory);
-    private readonly FakeLogReader _log = new();
-    private readonly FakeSyncService _sync = new();
-    private readonly FakeWatcher _watcher = new();
+    private readonly FakeGachaLogReader _log = new();
+    private readonly FakeGachaSyncService _sync = new();
+    private readonly FakeGameWatcher _watcher = new();
     private readonly GachaUpdater _updater;
 
     public GachaUpdaterTests()
@@ -275,101 +275,4 @@ public sealed class GachaUpdaterTests
 
     private static GachaSyncResult Failed(int pool, GachaApiStatus status) =>
         new(false, "100000001", 0, new Dictionary<int, int>(), pool, GachaApiResult.Fail(status, -1, "链接已失效"));
-
-    private sealed class FakeLogReader : IGachaLogReader
-    {
-        public GachaLinkResult Result { get; set; } = new(GachaLinkStatus.LinkNotFound);
-
-        public string? LastDirectory { get; private set; }
-
-        public string? Backup { get; set; }
-
-        public Exception? EnableError { get; set; }
-
-        public int EnableCalls { get; private set; }
-
-        public GachaLinkResult FindLink(string gameDirectory)
-        {
-            LastDirectory = gameDirectory;
-            return Result;
-        }
-
-        public bool IsLoggingDisabled(string gameDirectory) => Result.Status == GachaLinkStatus.LoggingDisabled;
-
-        public string? EnableLogging(string gameDirectory)
-        {
-            EnableCalls++;
-            if (EnableError is not null)
-            {
-                throw EnableError;
-            }
-
-            return Backup;
-        }
-    }
-
-    private sealed class FakeSyncService : IGachaSyncService
-    {
-        public Dictionary<string, GachaSyncResult> Results { get; } = [];
-
-        public List<GachaLink> Used { get; } = [];
-
-        public GachaLink? Saved { get; set; }
-
-        public TaskCompletionSource? Gate { get; set; }
-
-        public Exception? Error { get; set; }
-
-        public GachaLink? GetSavedLink() => Saved;
-
-        public async Task<GachaSyncResult> SyncAsync(GachaLink link, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
-        {
-            Used.Add(link);
-            if (Gate is not null)
-            {
-                await Gate.Task;
-            }
-
-            if (Error is not null)
-            {
-                throw Error;
-            }
-
-            var result = Results.GetValueOrDefault(link.Url) ?? Ok(added: 0);
-            var last = result.Succeeded ? 13 : result.FailedPoolType ?? 0;
-            for (var pool = 1; pool <= last; pool++)
-            {
-                progress?.Report(pool);
-            }
-
-            return result;
-        }
-    }
-
-    private sealed class FakeWatcher : IGameWatcher
-    {
-        public GameRunState State { get; set; } = GameRunState.NotRunning;
-
-        public GameSession? Current => null;
-
-        public event EventHandler<GameEvent>? Changed
-        {
-            add { }
-            remove { }
-        }
-
-        public void Start()
-        {
-        }
-
-        public bool BeginLaunch() => true;
-
-        public void CancelLaunch()
-        {
-        }
-
-        public void RefreshNow()
-        {
-        }
-    }
 }

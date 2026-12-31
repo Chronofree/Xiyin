@@ -24,7 +24,7 @@
             <Ellipse x:Name="Fill"
                      Width="22"
                      Height="22"
-                     Stroke="{ThemeResource XiyinStrokeBrush}"
+                     Stroke="{ThemeResource XiyinSwatchStrokeBrush}"
                      StrokeThickness="1" />
             <FontIcon x:Name="Check"
                       Glyph="&#xE73E;"

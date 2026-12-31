@@ -7,7 +7,9 @@ using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 using Windows.System;
+using Xiyin.Controls;
 using Xiyin.Core.Resource;
 using Xiyin.Services;
 using Xiyin.Themes;
@@ -17,26 +19,42 @@ using RoundedRectangleGeometry = Microsoft.UI.Composition.CompositionRoundedRect
 
 namespace Xiyin.Shell;
 
-// 顶部灵动岛导航：平时是显示当前页面的小胶囊，鼠标移上去长成页面列表和资源任务进度
+// 顶部灵动岛导航：和标题栏同一行，平时只显示当前页面，鼠标移上去展开成一行页面和资源任务进度
 public sealed partial class NavIsland : UserControl
 {
-    private const float FullWidth = 444;
-    private const float PillHeight = 38;
-    private const float MinPillWidth = 112;
-    private const float FullRadius = 24;
-    private const float FallbackFullHeight = 62;
+    private const float ShellWidth = 760;
+    private const float ShellHeight = 44;
+    private const float FullHeight = 40;
+    private const float FullRadius = 15;
+    private const float FallbackFullWidth = 503;
     private const float FullStartScale = 0.96f;
+    private const float PillHeight = 30;
+    private const float PillTop = 5;
+    private const float PillRadius = 12;
+    private const float MinPillWidth = 92;
 
-    private static readonly Vector3 FullCenter = new(FullWidth / 2, 0, 0);
-
-    private readonly List<Button> _items = [];
+    private readonly List<NavItem> _items = [];
     private readonly DispatcherQueueTimer _closeTimer;
     private readonly RoundedRectangleGeometry _shape;
     private ResourceTaskMonitor? _resources;
     private AppPage? _selected;
     private bool _isOpen;
 
+    private sealed record NavItem(Button Button, StackPanel Label, FrameworkElement Mark);
+
     public event EventHandler<AppPage>? ItemInvoked;
+
+    public event EventHandler? HitAreaChanged;
+
+    // 当前能点的范围，主窗口据此在标题栏的拖动区域里留出一块
+    public Rect HitArea
+    {
+        get
+        {
+            var (size, offset) = ShapeFor(_isOpen);
+            return new Rect(offset.X, offset.Y, size.X, size.Y);
+        }
+    }
 
     public NavIsland()
     {
@@ -51,13 +69,19 @@ public sealed partial class NavIsland : UserControl
         {
             var item = CreateItem(page);
             _items.Add(item);
-            ItemsPanel.Children.Add(item);
+            if (page.Page == AppPage.Setting)
+            {
+                ItemsPanel.Children.Add(new DiamondDivider());
+            }
+
+            ItemsPanel.Children.Add(item.Button);
         }
 
         var shell = ElementCompositionPreview.GetElementVisual(Shell);
         _shape = shell.Compositor.CreateRoundedRectangleGeometry();
         shell.Clip = shell.Compositor.CreateGeometricClip(_shape);
         ElementCompositionPreview.GetElementVisual(Full).Opacity = 0f;
+        ElementCompositionPreview.GetElementVisual(PlateShadow).Opacity = 0f;
         Morph(open: false, animate: false);
 
         Pill.Click += (_, _) => Toggle();
@@ -73,6 +97,7 @@ public sealed partial class NavIsland : UserControl
             if (_isOpen)
             {
                 Morph(open: true, animate: true);
+                HitAreaChanged?.Invoke(this, EventArgs.Empty);
             }
         };
 
@@ -88,12 +113,13 @@ public sealed partial class NavIsland : UserControl
         var index = IndexOf(page);
 
         MiniIcon.Glyph = info.Glyph;
-        MiniName.Text = info.Name;
+        MiniName.Text = info.NavName;
         AutomationProperties.SetName(Pill, $"导航，当前：{info.Name}");
 
         for (var i = 0; i < _items.Count; i++)
         {
-            foreach (var child in ((StackPanel)_items[i].Content).Children.Cast<FrameworkElement>())
+            _items[i].Mark.Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var child in _items[i].Label.Children.Cast<FrameworkElement>())
             {
                 if (i == index)
                 {
@@ -118,27 +144,38 @@ public sealed partial class NavIsland : UserControl
 
     private static int IndexOf(AppPage page) => AppPages.All.ToList().FindIndex(p => p.Page == page);
 
-    private Button CreateItem(AppPageInfo page)
+    private NavItem CreateItem(AppPageInfo page)
     {
+        var label = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new FontIcon { Glyph = page.Glyph, FontSize = 15 },
+                new TextBlock { Text = page.NavName, FontSize = 13, Margin = new Thickness(0, -1, 0, 1), VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        var mark = (FrameworkElement)((DataTemplate)Resources["CurrentMarkTemplate"]).LoadContent();
+        mark.Visibility = Visibility.Collapsed;
+
         var item = new Button
         {
             Tag = page.Page,
             Style = (Style)Resources["IslandItemStyle"],
-            Content = new StackPanel
-            {
-                Spacing = 2,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children =
-                {
-                    new FontIcon { Glyph = page.Glyph, FontSize = 16 },
-                    new TextBlock { Text = page.Name, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center },
-                },
-            },
+            Content = new Grid { Children = { mark, label } },
         };
         AutomationProperties.SetName(item, page.Name);
+        if (page.ShortName is not null)
+        {
+            ToolTipService.SetToolTip(item, page.Name);
+        }
+
         item.Click += (_, _) => Invoke(page.Page);
         item.LostFocus += (_, _) => CloseIfFocusLeft();
-        return item;
+        return new NavItem(item, label, mark);
     }
 
     private void Invoke(AppPage page)
@@ -162,7 +199,7 @@ public sealed partial class NavIsland : UserControl
         if (byKeyboard)
         {
             var index = _selected is { } selected ? IndexOf(selected) : 0;
-            _items[Math.Max(index, 0)].Focus(FocusState.Keyboard);
+            _items[Math.Max(index, 0)].Button.Focus(FocusState.Keyboard);
         }
     }
 
@@ -179,17 +216,20 @@ public sealed partial class NavIsland : UserControl
         Pill.IsHitTestVisible = false;
         SetTabStops(true);
 
+        HitAreaChanged?.Invoke(this, EventArgs.Empty);
+
         Morph(open: true, animate: true);
+        MotionHelper.FadeTo(PlateShadow, 1f, Motion.IslandContentIn);
         MotionHelper.FadeTo(Mini, 0f, Motion.IslandContentOut);
         MotionHelper.FadeTo(Full, 1f, Motion.IslandContentIn, Motion.IslandContentDelay);
         if (MotionHelper.AnimationsEnabled)
         {
             var full = ElementCompositionPreview.GetElementVisual(Full);
-            full.CenterPoint = FullCenter;
+            full.CenterPoint = FullCenter();
             full.Scale = new Vector3(FullStartScale, FullStartScale, 1);
         }
 
-        MotionHelper.SpringScale(Full, FullCenter, 1f, Motion.IslandDamping);
+        MotionHelper.SpringScale(Full, FullCenter(), 1f, Motion.IslandDamping);
     }
 
     private void Close()
@@ -204,10 +244,12 @@ public sealed partial class NavIsland : UserControl
         Shell.IsHitTestVisible = false;
         Pill.IsHitTestVisible = true;
         SetTabStops(false);
+        HitAreaChanged?.Invoke(this, EventArgs.Empty);
 
         Morph(open: false, animate: true);
+        MotionHelper.FadeTo(PlateShadow, 0f, Motion.IslandContentOut);
         MotionHelper.FadeTo(Full, 0f, Motion.IslandContentOut);
-        MotionHelper.SpringScale(Full, FullCenter, FullStartScale, Motion.IslandDampingSoft);
+        MotionHelper.SpringScale(Full, FullCenter(), FullStartScale, Motion.IslandDampingSoft);
         MotionHelper.FadeTo(Mini, 1f, Motion.IslandContentIn, Motion.IslandContentDelay);
     }
 
@@ -215,19 +257,27 @@ public sealed partial class NavIsland : UserControl
     {
         foreach (var item in _items)
         {
-            item.IsTabStop = value;
+            item.Button.IsTabStop = value;
         }
 
         TaskRow.IsTabStop = value;
     }
 
-    // 底板从胶囊变成卡片（或反过来）：圆角矩形的大小、位置、圆角一起用弹簧过渡
+    private Vector3 FullCenter() => new(FullWidth() / 2, FullHeight / 2, 0);
+
+    private float FullWidth() => Full.ActualWidth > 0 ? (float)Full.ActualWidth : FallbackFullWidth;
+
+    private (Vector2 Size, Vector2 Offset) ShapeFor(bool open)
+    {
+        var size = open ? new Vector2(FullWidth(), FullHeight) : new Vector2(CollapsedWidth(), PillHeight);
+        return (size, new Vector2((ShellWidth - size.X) / 2, open ? 0 : PillTop));
+    }
+
+    // 底板在收起和展开之间变形：圆角矩形的大小、位置、圆角一起用弹簧过渡
     private void Morph(bool open, bool animate)
     {
-        var height = Full.ActualHeight > 0 ? (float)Full.ActualHeight : FallbackFullHeight;
-        var size = open ? new Vector2(FullWidth, height) : new Vector2(CollapsedWidth(), PillHeight);
-        var offset = new Vector2((FullWidth - size.X) / 2, 0);
-        var radius = new Vector2(open ? FullRadius : PillHeight / 2);
+        var (size, offset) = ShapeFor(open);
+        var radius = new Vector2(open ? FullRadius : PillRadius);
 
         if (!animate || !MotionHelper.AnimationsEnabled)
         {
@@ -259,13 +309,14 @@ public sealed partial class NavIsland : UserControl
 
     private float CollapsedWidth() => Math.Max(MinPillWidth, (float)Mini.ActualWidth);
 
-    // 有无资源任务时胶囊宽度不同
+    // 页面名称长短、有无资源任务时宽度不同
     private void OnMiniSizeChanged()
     {
         Pill.Width = CollapsedWidth();
         if (!_isOpen)
         {
             Morph(open: false, animate: IsLoaded);
+            HitAreaChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -356,19 +407,24 @@ public sealed partial class NavIsland : UserControl
         }
 
         var fraction = Math.Clamp(task.Transfer.Fraction, 0, 1);
-        MiniRing.Status = task.Status;
-        MiniRing.Fraction = fraction;
-        MiniPercent.Text = task.Status switch
+        foreach (var ring in new[] { MiniRing, FullRing })
+        {
+            ring.Status = task.Status;
+            ring.Fraction = fraction;
+        }
+
+        var percent = task.Status switch
         {
             ResourceTaskStatus.Failed => "失败",
             ResourceTaskStatus.Paused => "暂停",
             _ => task.Transfer.TotalBytes > 0 ? $"{ResourceText.Percent(task.Transfer)}%" : "准备",
         };
 
-        TaskLine.Text = ResourceText.HomeLine(task);
-        TaskBar.Value = fraction * 100;
-        TaskBar.ShowPaused = task.Status == ResourceTaskStatus.Paused;
-        TaskBar.ShowError = task.Status == ResourceTaskStatus.Failed;
-        AutomationProperties.SetName(TaskRow, TaskLine.Text);
+        MiniPercent.Text = percent;
+        FullPercent.Text = percent;
+
+        var line = ResourceText.HomeLine(task);
+        TaskTip.Content = line;
+        AutomationProperties.SetName(TaskRow, line);
     }
 }

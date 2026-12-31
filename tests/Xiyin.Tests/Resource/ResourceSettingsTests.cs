@@ -41,6 +41,18 @@ public sealed class ResourceSettingsTests
     }
 
     [Fact]
+    public void 游戏运行时暂停预下载_默认打开_关闭后读回()
+    {
+        Assert.True(new ResourceSettings(_store).PausePredownloadInGame);
+
+        new ResourceSettings(_store).PausePredownloadInGame = false;
+        Assert.False(new ResourceSettings(_store).PausePredownloadInGame);
+
+        new ResourceSettings(_store).PausePredownloadInGame = true;
+        Assert.True(new ResourceSettings(_store).PausePredownloadInGame);
+    }
+
+    [Fact]
     public void 设置里的内容不是数字_当作不限速()
     {
         _store.Set(SettingKeys.ResourceSpeedLimit, "10MB");

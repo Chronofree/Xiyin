@@ -143,11 +143,24 @@ public static class GachaStats
             .ToList();
 }
 
+// 几个卡池合起来的总数
+public sealed record GachaTotals(int Pulls, int FiveStars)
+{
+    public static GachaTotals Of(IReadOnlyList<GachaPoolStats> pools) =>
+        new(pools.Sum(s => s.Total), pools.Sum(s => s.FiveStarCount));
+}
+
 public static class GachaPoolOrder
 {
-    public static IReadOnlyList<GachaPoolStats> Arrange(IReadOnlyList<GachaPoolStats> all, bool showBeginner) =>
-        all.Where(s => showBeginner || !s.Pool.Beginner)
-            .OrderBy(s => s.Pool.Beginner)
+    // 按编号排列，新手卡池在最后
+    public static IReadOnlyList<GachaPoolStats> Arrange(IReadOnlyList<GachaPoolStats> all) =>
+        all.OrderBy(s => s.Pool.Beginner)
             .ThenBy(s => s.Pool.Type)
             .ToList();
+
+    // 能选中的卡池：新手卡池收起时不算；只有新手卡池时始终展开
+    public static IReadOnlyList<GachaPoolStats> Selectable(IReadOnlyList<GachaPoolStats> pools, bool beginnerExpanded) =>
+        beginnerExpanded || pools.All(s => s.Pool.Beginner)
+            ? pools
+            : pools.Where(s => !s.Pool.Beginner).ToList();
 }

@@ -133,28 +133,10 @@ public sealed class CommunityOverviewTests
     }
 
     [Fact]
-    public void 主页体力_推算后加回满时间()
-    {
-        var energy = Daily.Energy!;
-
-        Assert.Equal("135/240 · 10 小时后满", CommunityOverview.HomeStamina(energy, Fetched));
-        Assert.Equal("145/240 · 9 小时后满", CommunityOverview.HomeStamina(energy, Fetched.AddHours(1)));
-        Assert.Equal("240/240 · 已满", CommunityOverview.HomeStamina(energy, energy.ResetAt!.Value));
-    }
-
-    [Fact]
-    public void 主页体力_不到1小时写分钟_没有回满时间只写数字()
-    {
-        var energy = new DailyItem("结晶波片", 236, 240, Fetched.AddMinutes(24));
-
-        Assert.Equal("236/240 · 24 分钟后满", CommunityOverview.HomeStamina(energy, Fetched));
-        Assert.Equal("200/240", CommunityOverview.HomeStamina(energy with { Current = 200, ResetAt = null }, Fetched));
-    }
-
-    [Fact]
     public void 剩余时间()
     {
-        Assert.Equal("剩余 1 天", CommunityOverview.Remaining(Fetched.AddHours(47), Fetched));
+        Assert.Equal("剩余 2 天", CommunityOverview.Remaining(Fetched.AddHours(48), Fetched));
+        Assert.Equal("剩余 47 小时", CommunityOverview.Remaining(Fetched.AddHours(47), Fetched));
         Assert.Equal("剩余 23 小时", CommunityOverview.Remaining(Fetched.AddHours(23.9), Fetched));
         Assert.Equal("剩余 5 分钟", CommunityOverview.Remaining(Fetched.AddMinutes(4.2), Fetched));
         Assert.Equal("", CommunityOverview.Remaining(Fetched, Fetched));

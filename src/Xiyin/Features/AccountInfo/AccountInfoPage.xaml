@@ -38,15 +38,15 @@
         <ScrollViewer>
             <StackPanel Padding="{StaticResource XiyinPagePadding}" Spacing="16">
 
-                <!-- 工具栏：与灵动岛同一行，左边视图切换，右边账号、主要操作、更多 -->
-                <Grid>
+                <!-- 工具栏：左边视图切换，右边账号、主要操作、更多 -->
+                <Grid Height="{StaticResource XiyinToolbarHeight}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
-                        <SelectorBar x:Name="ViewBar"
+                        <SelectorBar x:Name="ViewBar" Padding="0" VerticalAlignment="Center"
                                      Visibility="Collapsed"
                                      SelectionChanged="ViewBar_SelectionChanged">
                             <SelectorBarItem x:Name="OverviewItem" Text="概览" IsSelected="True" />
@@ -65,6 +65,10 @@
                                    Visibility="{x:Bind ViewModel.HasSingleAccount, Mode=OneWay}" />
                         <ComboBox x:Name="AccountBox"
                                   MinWidth="200"
+                                  Height="36"
+                                  CornerRadius="{StaticResource XiyinControlCornerRadius}"
+                                  Background="{ThemeResource XiyinFloatingBrush}"
+                                  BorderBrush="{ThemeResource XiyinFloatingStrokeBrush}"
                                   VerticalAlignment="Center"
                                   ItemsSource="{x:Bind ViewModel.AccountLabels, Mode=OneWay}"
                                   SelectedIndex="{x:Bind ViewModel.SelectedAccountIndex, Mode=OneWay}"

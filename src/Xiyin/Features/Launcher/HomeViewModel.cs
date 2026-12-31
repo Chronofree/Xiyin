@@ -2,16 +2,19 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
+using Xiyin.Core.Activity;
 using Xiyin.Core.Community;
 using Xiyin.Core.Game;
 using Xiyin.Core.Home;
 using Xiyin.Core.PlayTime;
+using Xiyin.Core.Redeem;
 using Xiyin.Core.Resource;
+using Xiyin.Core.Todo;
 using Xiyin.Services;
 
 namespace Xiyin.Features.Launcher;
 
-// 游戏状态、信息卡、时长、视频按钮和启动；资源入口、社区数据在同名的另外两个文件里
+// 游戏状态、信息卡、时长、视频按钮和启动；资源入口、社区数据、待办和兑换码在同名的其他文件里
 public sealed partial class HomeViewModel(
     IGameLauncher launcher,
     IGameLocator locator,
@@ -25,8 +28,10 @@ public sealed partial class HomeViewModel(
     ICommunityAccountStore communityAccounts,
     ICommunityDataService communityData,
     IGameDataRefresher refresher,
-    ISignSettings signSettings,
-    ITowerReminderService towerReminder,
+    IHomeNotices homeNotices,
+    IActivityService activities,
+    ITodoService todos,
+    IRedeemService redeem,
     ResourceTaskMonitor resources,
     IResourceCheckService checks,
     ResourceCheckRetry checkRetry,
@@ -35,7 +40,11 @@ public sealed partial class HomeViewModel(
 {
     private const string Unknown = "—";
 
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(1);
+
     private DispatcherQueue? _dispatcher;
+
+    private DispatcherQueueTimer? _refreshTimer;
 
     private bool _isCallingLaunch;
 
@@ -188,6 +197,10 @@ public sealed partial class HomeViewModel(
         resources.Changed += OnResourceChanged;
         resources.NoticePending += OnResourceNotice;
         checkRetry.Changed += OnCheckCompleted;
+        _refreshTimer = _dispatcher.CreateTimer();
+        _refreshTimer.Interval = RefreshInterval;
+        _refreshTimer.Tick += OnRefreshTick;
+        _refreshTimer.Start();
 
         IsGameFound = locator.Locate() is not null;
         RefreshInfo();
@@ -196,6 +209,8 @@ public sealed partial class HomeViewModel(
         RefreshVideo();
         ApplyResource();
         _ = LoadCommunityAsync(refreshIfStale: true);
+        _ = RefreshTodosAsync();
+        _ = RefreshActivitiesAsync();
         _ = RefreshResourceEntryAsync();
         _ = CheckResourcesIfStaleAsync();
 
@@ -206,7 +221,7 @@ public sealed partial class HomeViewModel(
         }
         else
         {
-            _ = CheckNoticesAsync();
+            _ = CheckRemindersAsync(homeNotices.OnEnter);
         }
     }
 
@@ -220,6 +235,8 @@ public sealed partial class HomeViewModel(
         resources.Changed -= OnResourceChanged;
         resources.NoticePending -= OnResourceNotice;
         checkRetry.Changed -= OnCheckCompleted;
+        _refreshTimer?.Stop();
+        _refreshTimer = null;
         _dispatcher = null;
     }
 
@@ -232,12 +249,16 @@ public sealed partial class HomeViewModel(
         }
     });
 
-    // 每分钟一次：时长和体力推算一起更新
-    private void OnPlayTimeChanged(object? sender, EventArgs e) => _dispatcher?.TryEnqueue(() =>
+    private void OnPlayTimeChanged(object? sender, EventArgs e) => _dispatcher?.TryEnqueue(RefreshPlayTime);
+
+    // 停在主页时每分钟一次：更新体力推算和待办的剩余时间，看要不要检查兑换码、游戏是否在别处更新过
+    private void OnRefreshTick(DispatcherQueueTimer sender, object args)
     {
-        RefreshPlayTime();
         ApplyCommunity();
-    });
+        _ = RefreshTodosAsync();
+        _ = RefreshRedeemAsync();
+        _ = SyncGameInfoAsync();
+    }
 
     private void OnVideoChanged(object? sender, string? path) => RefreshVideo();
 

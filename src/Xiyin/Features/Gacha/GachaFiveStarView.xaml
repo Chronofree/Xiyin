@@ -1,0 +1,129 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Features.Gacha.GachaFiveStarView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Xiyin.Features.Gacha"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <!-- 一个五星：头像、名称、次数；悬停显示每次的日期、抽数和卡池 -->
+        <DataTemplate x:Key="CollectedItemTemplate" x:DataType="local:CollectedItem">
+            <Grid Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                  CornerRadius="10"
+                  ToolTipService.ToolTip="{x:Bind Tooltip}"
+                  PointerEntered="Item_PointerEntered"
+                  PointerExited="Item_PointerExited"
+                  PointerCanceled="Item_PointerExited"
+                  PointerCaptureLost="Item_PointerExited">
+                <!-- 悬停：提亮并描边，看得出提示是哪一个的。要放在第一个，代码按位置找它 -->
+                <Grid Opacity="0">
+                    <Grid.OpacityTransition>
+                        <ScalarTransition Duration="0:0:0.15" />
+                    </Grid.OpacityTransition>
+                    <Border CornerRadius="10" Background="{ThemeResource XiyinSelectionBrush}" />
+                    <Border CornerRadius="10"
+                            BorderThickness="1"
+                            BorderBrush="{ThemeResource XiyinGoldBrush}"
+                            Opacity="0.4" />
+                </Grid>
+
+                <Grid Padding="10,0" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid VerticalAlignment="Center">
+                        <local:GachaAvatar Item="{x:Bind}" Size="40" Visibility="{x:Bind IsCharacter}" />
+                        <local:GachaAvatar Item="{x:Bind}" Size="40" IsSquare="True" Visibility="{x:Bind IsWeapon}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1"
+                               Text="{x:Bind Name}"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource XiyinGoldBrush}" />
+
+                    <!-- 2 次以上：淡金色底，数字更大 -->
+                    <Grid Grid.Column="2"
+                          Height="26"
+                          VerticalAlignment="Center"
+                          Visibility="{x:Bind IsRepeated}">
+                        <Border CornerRadius="7" Background="{ThemeResource XiyinGoldBrush}" Opacity="0.12" />
+                        <StackPanel Margin="8,0" Orientation="Horizontal" Spacing="3">
+                            <TextBlock Text="{x:Bind CountText}"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                            <TextBlock Text="次"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"
+                                       Foreground="{ThemeResource XiyinTextSecondaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Grid.Column="2"
+                                Margin="8,0"
+                                Orientation="Horizontal"
+                                Spacing="3"
+                                VerticalAlignment="Center"
+                                Visibility="{x:Bind IsSingle}">
+                        <TextBlock Text="{x:Bind CountText}"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                        <TextBlock Text="次"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="CollectedSectionTemplate" x:DataType="local:CollectedSection">
+            <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource XiyinSectionTitleStyle}" />
+                    <TextBlock Text="{x:Bind Summary}"
+                               Margin="0,0,0,1"
+                               FontSize="12"
+                               VerticalAlignment="Bottom"
+                               Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                </StackPanel>
+                <ItemsRepeater ItemsSource="{x:Bind Items}" ItemTemplate="{StaticResource CollectedItemTemplate}">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout MinItemWidth="178"
+                                           MinItemHeight="58"
+                                           MinColumnSpacing="8"
+                                           MinRowSpacing="8"
+                                           ItemsStretch="Fill" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- 五星：所有卡池合在一起，每个五星抽到过几次 -->
+    <Border Style="{StaticResource XiyinSurfaceCardStyle}" Padding="18,14,18,0">
+        <!-- 滚动条靠卡片右边 -->
+        <ScrollViewer Margin="0,0,-18,0">
+            <StackPanel Margin="0,0,18,14" Spacing="14">
+                <TextBlock Text="暂无五星记录"
+                           Margin="0,12"
+                           HorizontalAlignment="Center"
+                           Style="{StaticResource XiyinCaptionTextStyle}"
+                           Visibility="{x:Bind ViewModel.HasNoCollected, Mode=OneWay}" />
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.CollectedSections, Mode=OneWay}"
+                               ItemTemplate="{StaticResource CollectedSectionTemplate}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="18" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+                <TextBlock Text="统计当前账号所有卡池的抽卡记录，不含商店兑换和赠送。" Style="{StaticResource XiyinCaptionTextStyle}" />
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

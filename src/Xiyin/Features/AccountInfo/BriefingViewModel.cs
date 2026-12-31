@@ -294,9 +294,12 @@ public sealed partial class BriefingViewModel(
             }
         }
 
+        var previous = BriefingComparison.Previous(_records, record) is { } last ? BriefingParser.Read(last.Json) : null;
         for (var i = 0; i < shown.Count; i++)
         {
-            Resources[i].Show(shown[i].Resource);
+            var resource = shown[i].Resource;
+            var previousTotal = previous?.Resources.FirstOrDefault(r => r.Type == resource.Type)?.Total;
+            Resources[i].Show(resource, BriefingComparison.Text(record, resource, previousTotal));
         }
 
         UpdateState();

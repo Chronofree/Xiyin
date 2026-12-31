@@ -32,6 +32,26 @@ public sealed class AppearanceSettingsTests
     }
 
     [Fact]
+    public void 以前选的跟随系统_变成跟随壁纸()
+    {
+        var store = new InMemorySettingStore();
+        store.Set(SettingKeys.AppearanceTheme, "System");
+
+        Assert.Equal(ThemeMode.Wallpaper, new AppearanceSettings(store).Get().Theme);
+    }
+
+    [Fact]
+    public void 壁纸明暗_没存过当作暗_存过能读出来()
+    {
+        var settings = new AppearanceSettings(new InMemorySettingStore());
+        Assert.False(settings.GetWallpaperIsBright());
+
+        settings.SaveWallpaperIsBright(true);
+
+        Assert.True(settings.GetWallpaperIsBright());
+    }
+
+    [Fact]
     public void 颜色改回默认后_读出来是null()
     {
         var settings = new AppearanceSettings(new InMemorySettingStore());

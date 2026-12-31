@@ -6,7 +6,7 @@ using Xiyin.Themes;
 namespace Xiyin.Controls;
 
 // 提示条出现和消失的动画：用 Reveal.IsOpen 代替 Visibility，元素本身先写 Visibility="Collapsed"。
-// 要直接放在 StackPanel 里，下面的内容才会跟着移动
+// 要直接放在 StackPanel 里，下面的内容才会跟着移动；StackPanel 在 Grid 里时，下面几行也跟着移动
 public static class Reveal
 {
     public static readonly DependencyProperty IsOpenProperty = DependencyProperty.RegisterAttached(
@@ -86,6 +86,19 @@ public static class Reveal
             if (panel.Children[i].Visibility == Visibility.Visible)
             {
                 MotionHelper.PlayMoveFrom(panel.Children[i], offset);
+            }
+        }
+
+        if (VisualTreeHelper.GetParent(panel) is not Grid grid)
+        {
+            return;
+        }
+
+        foreach (var child in grid.Children.OfType<FrameworkElement>())
+        {
+            if (Grid.GetRow(child) > Grid.GetRow(panel) && child.Visibility == Visibility.Visible)
+            {
+                MotionHelper.PlayMoveFrom(child, offset);
             }
         }
     }

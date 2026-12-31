@@ -23,6 +23,7 @@ public sealed class ResourceRepairService(
     private async Task RunAsync(ResourceTaskContext context, CancellationToken token)
     {
         context.SetStage(ResourceStage.Preparing);
+        installs.Sync();
         var info = installs.Get() ?? throw new ResourceTaskException(ResourceError.GameNotFound);
         if (InstalledPacks.LowestOf(info.Bundles) is not { } version)
         {

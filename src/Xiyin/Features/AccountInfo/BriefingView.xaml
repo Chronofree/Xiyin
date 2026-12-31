@@ -150,7 +150,7 @@
                            ItemTemplate="{StaticResource BriefingResourceTemplate}"
                            Visibility="{x:Bind ViewModel.ShowContent, Mode=OneWay}">
                 <ItemsRepeater.Layout>
-                    <gacha:BalancedRowLayout MinItemWidth="260" ColumnSpacing="12" RowSpacing="12" />
+                    <gacha:BalancedRowLayout MinItemWidth="230" ColumnSpacing="12" RowSpacing="12" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
         </StackPanel>

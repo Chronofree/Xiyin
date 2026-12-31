@@ -12,8 +12,6 @@ namespace Xiyin.Shell;
 // 灵动岛底板的底色、描边和投影：画在合成层上，跟着裁剪形状一起变形
 public sealed partial class NavIsland
 {
-    private const float ShellHeight = 140;
-
     private readonly List<(GradientStop Stop, long Token)> _watchedStops = [];
     private GradientBrush? _fill;
     private GradientBrush? _stroke;
@@ -63,7 +61,7 @@ public sealed partial class NavIsland
         edge.StrokeThickness = 1;
 
         var visual = compositor.CreateShapeVisual();
-        visual.Size = new Vector2(FullWidth, ShellHeight);
+        visual.Size = new Vector2(ShellWidth, ShellHeight);
         visual.Shapes.Add(body);
         visual.Shapes.Add(edge);
         ElementCompositionPreview.SetElementChildVisual(Plate, visual);

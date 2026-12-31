@@ -1,0 +1,53 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Features.Gacha.CompletionPlanView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+
+    <!-- 导入补全的记录前的确认：条数、有变化的五星、需要核对的地方 -->
+    <StackPanel Spacing="12">
+        <Grid RowSpacing="8" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="账号" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind AccountText}" FontWeight="SemiBold" />
+            <TextBlock Grid.Row="1" Text="手动记录" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ManualText}" FontWeight="SemiBold" />
+            <TextBlock Grid.Row="2" Text="模拟记录" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind SimulatedText}" FontWeight="SemiBold" />
+            <TextBlock Grid.Row="3" Text="已有的记录" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind SkippedText}" FontWeight="SemiBold" />
+        </Grid>
+        <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource XiyinStrokeBrush}" Visibility="{x:Bind HasChanges}">
+            <ScrollViewer MaxHeight="120" Padding="12,6">
+                <ItemsControl ItemsSource="{x:Bind ChangeLines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{x:Bind}"
+                                       Margin="0,4"
+                                       TextWrapping="Wrap"
+                                       Style="{StaticResource XiyinBodySecondaryStyle}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+        <InfoBar Title="请核对"
+                 Severity="Warning"
+                 IsClosable="False"
+                 IsOpen="{x:Bind HasWarnings}"
+                 Message="{x:Bind WarningText}" />
+        <TextBlock Text="补错时可以撤回：在“⋯”菜单里选择“删除补全的记录…”，官方记录不受影响。"
+                   TextWrapping="Wrap"
+                   Style="{StaticResource XiyinCaptionTextStyle}" />
+    </StackPanel>
+</UserControl>

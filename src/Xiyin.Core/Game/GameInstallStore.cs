@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using System.Text.Json;
 using Xiyin.Core.Common;
+using Xiyin.Core.Logging;
 using Xiyin.Core.Storage;
 
 namespace Xiyin.Core.Game;
@@ -16,6 +17,10 @@ public interface IGameInstallStore
     GameInstallInfo? Get();
 
     GameInstallInfo? Reimport();
+
+    // 游戏目录里的官方版本记录和自己的不同时重新读取，返回有没有变化：
+    // 用官方启动器或另一份汐音更新过游戏。读不到时保留原来的
+    bool Sync();
 }
 
 public sealed class GameInstallStore(
@@ -48,9 +53,45 @@ public sealed class GameInstallStore(
         return directory is null ? null : Import(directory);
     }
 
-    private GameInstallInfo Import(string directory)
+    public bool Sync()
     {
-        var info = new GameInstallInfo(directory, reader.Read(directory), DateTimeOffset.Now);
+        if (locator.Locate() is not { } directory)
+        {
+            return false;
+        }
+
+        try
+        {
+            IReadOnlyList<ResourceBundle> before = Get()?.Bundles ?? [];
+            var now = reader.Read(directory);
+            if (now.All(b => b.Version is null) || Ordered(now).SequenceEqual(Ordered(before)))
+            {
+                return false;
+            }
+
+            Save(directory, now);
+            Log.Info("游戏", $"游戏已在别处更新，重新读取：{Describe(before)} → {Describe(now)}");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // 官方启动器正在写
+            Log.Warning("游戏", "读取官方版本记录失败，下次再试", e);
+            return false;
+        }
+    }
+
+    private static IEnumerable<ResourceBundle> Ordered(IEnumerable<ResourceBundle> bundles) =>
+        bundles.OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase);
+
+    private static string Describe(IReadOnlyList<ResourceBundle> bundles) =>
+        bundles.Count == 0 ? "无" : string.Join("、", Ordered(bundles).Select(b => $"{b.Name} {b.Version}".TrimEnd()));
+
+    private GameInstallInfo Import(string directory) => Save(directory, reader.Read(directory));
+
+    private GameInstallInfo Save(string directory, IReadOnlyList<ResourceBundle> bundles)
+    {
+        var info = new GameInstallInfo(directory, bundles, DateTimeOffset.Now);
 
         if (info.Bundles.Count > 0)
         {

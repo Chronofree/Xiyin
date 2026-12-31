@@ -70,6 +70,56 @@ public sealed class ResourceTaskRunnerTests
     }
 
     [Fact]
+    public async Task 因游戏暂停_继续后清除原因()
+    {
+        _runner.Start(BlockFirstRun());
+
+        _runner.Pause(byGame: true);
+        await _runner.WaitAsync();
+        Assert.True(_runner.Current!.PausedByGame);
+
+        _runner.Resume();
+        await _runner.WaitAsync();
+        Assert.False(_runner.Current!.PausedByGame);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task 停止过程中用户和游戏都要暂停_算用户暂停(bool gameFirst)
+    {
+        var stop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Start(Job(async (_, token) =>
+        {
+            await stop.Task;
+            token.ThrowIfCancellationRequested();
+        }));
+
+        _runner.Pause(byGame: gameFirst);
+        _runner.Pause(byGame: !gameFirst);
+        stop.SetResult();
+        await _runner.WaitAsync();
+
+        Assert.Equal(ResourceTaskStatus.Paused, _runner.Current!.Status);
+        Assert.False(_runner.Current!.PausedByGame);
+    }
+
+    [Fact]
+    public void 因游戏暂停后用户再暂停_改为用户暂停并通知()
+    {
+        var changes = 0;
+        _runner.Restore(Job((_, _) => Task.CompletedTask), ResourceStage.Downloading, 1, 2, pausedByGame: true);
+        _runner.Changed += () => changes++;
+        Assert.True(_runner.Current!.PausedByGame);
+
+        _runner.Pause();
+        _runner.Pause();
+
+        Assert.False(_runner.Current!.PausedByGame);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
     public async Task 执行中取消_清除任务()
     {
         _runner.Start(BlockFirstRun());

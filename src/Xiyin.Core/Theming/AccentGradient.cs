@@ -1,7 +1,7 @@
 ﻿namespace Xiyin.Core.Theming;
 
-/// <summary>主题色按钮的渐变两端和下方柔光的颜色</summary>
-public sealed record AccentGradientColors(RgbColor Start, RgbColor End, RgbColor Glow);
+/// <summary>主题色按钮的渐变两端、下方柔光、“开始游戏”上星环的颜色</summary>
+public sealed record AccentGradientColors(RgbColor Start, RgbColor End, RgbColor Glow, RgbColor Ring);
 
 /// <summary>
 /// 在主题色左右各偏一点色相，左上略亮、右下略深。
@@ -14,6 +14,8 @@ public static class AccentGradient
     private const double LightnessShift = 0.055;
     private const double ExtraShift = 0.02;
     private const double GlowDarken = 0.10;
+    private const double RingLightness = 0.36;
+    private const double RingMaxChroma = 0.11;
 
     public static AccentGradientColors For(RgbColor accent)
     {
@@ -25,7 +27,9 @@ public static class AccentGradient
         return new AccentGradientColors(
             ColorMath.FromOklch(l + lighten, c, Wrap(h - HueShift)),
             ColorMath.FromOklch(l - darken, c, Wrap(h + HueShift)),
-            ColorMath.FromOklch(l - GlowDarken, c, h));
+            ColorMath.FromOklch(l - GlowDarken, c, h),
+            // 跟着按钮文字的深浅：白字用白色，深色字用主题色的深色调
+            lightText ? ColorMath.White : ColorMath.FromOklch(RingLightness, Math.Min(c, RingMaxChroma), h));
     }
 
     private static double Wrap(double hue) => (hue % 360 + 360) % 360;

@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using DropShadow = Microsoft.UI.Composition.DropShadow;
+using Xiyin.Core.Home;
 using Xiyin.Features.Resource;
 using Xiyin.Shell;
 using Xiyin.Themes;
@@ -32,12 +33,23 @@ public sealed partial class HomePage : Page
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.NoticeRaised += (_, notice) => Toast.Show(notice);
-        ViewModel.SignNoticeRaised += (_, notice) => Toast.Show(notice, AppPage.AccountInfo);
+        ViewModel.ReminderRaised += (_, e) => ShowReminder(e);
+        TodoFlyout.Opened += (_, _) => VisualStateManager.GoToState(this, "TodoOpened", false);
+        TodoFlyout.Closed += (_, _) => VisualStateManager.GoToState(this, "TodoClosed", false);
+        TodoToast.Clicked += (_, target) => OpenReminder(target);
+        TodoPanel.PageRequested += (_, page) =>
+        {
+            TodoFlyout.Hide();
+            AppNavigation.Go(page);
+        };
         ViewModel.ResourceNoticeRaised += (_, notice) => Toast.Show(notice, AppPage.Resource);
         ViewModel.GameMissing += (_, _) => ShowGameChoices();
         ViewModel.ChooseMode = (operation, check, free) => GameDialogs.ChooseModeAsync(XamlRoot, ActualTheme, operation, check, free);
 
         MotionHelper.AddPressFeedback(StartButton);
+        StartButton.PointerEntered += (_, _) => StartRing.IsOrbiting = true;
+        StartButton.PointerExited += (_, _) => StartRing.IsOrbiting = false;
+        StartButton.PointerCaptureLost += (_, _) => StartRing.IsOrbiting = false;
         MotionHelper.AddPressFeedback(ResourceButton);
         ResourceButton.PointerEntered += (_, _) => ViewModel.IsResourceHovered = true;
         ResourceButton.PointerExited += (_, _) => ViewModel.IsResourceHovered = false;
@@ -49,6 +61,42 @@ public sealed partial class HomePage : Page
         VideoButton.GotFocus += (_, _) => UpdateVideoStrip();
         VideoButton.LostFocus += (_, _) => UpdateVideoStrip();
     }
+
+    // ===== 待办 =====
+
+    // 待办在左下角弹出，签到失败和其他提示一样在右下角
+    private void ShowReminder(HomeNotice reminder)
+    {
+        if (reminder.Target == HomeNoticeTarget.AccountInfo)
+        {
+            Toast.Show(reminder.Notice, AppPage.AccountInfo);
+        }
+        else if (!TodoFlyout.IsOpen)
+        {
+            TodoToast.Show(reminder.Notice, reminder.Target);
+        }
+    }
+
+    private void OpenReminder(HomeNoticeTarget target)
+    {
+        if (target == HomeNoticeTarget.Gacha)
+        {
+            AppNavigation.Go(AppPage.Gacha);
+        }
+        else
+        {
+            OpenTodos();
+        }
+    }
+
+    private void OpenTodos()
+    {
+        TodoToast.Hide();
+        ViewModel.PrepareRedeem();
+        TodoFlyout.ShowAt(TodoAnchor);
+    }
+
+    private void Todo_Click(object sender, RoutedEventArgs e) => OpenTodos();
 
     // 没找到游戏：安装，或选择已安装的游戏
     private void ShowGameChoices()
@@ -74,6 +122,8 @@ public sealed partial class HomePage : Page
         ViewModel.Activate();
         VisualStateManager.GoToState(this, ViewModel.GameStateName, false);
         VisualStateManager.GoToState(this, ViewModel.ResourceButtonStateName, false);
+        VisualStateManager.GoToState(this, ViewModel.TodoStateName, false);
+        VisualStateManager.GoToState(this, ViewModel.StaminaStateName, false);
 
         // 左下角信息卡和右下角开始游戏依次上浮
         MotionHelper.PlayCardEnter(InfoStrip, TimeSpan.Zero);
@@ -130,7 +180,12 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e) => ViewModel.Deactivate();
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        TodoFlyout.Hide();
+        TodoToast.Hide();
+        ViewModel.Deactivate();
+    }
 
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -143,9 +198,17 @@ public sealed partial class HomePage : Page
         {
             VisualStateManager.GoToState(this, ViewModel.ResourceButtonStateName, true);
         }
+        else if (e.PropertyName == nameof(HomeViewModel.TodoStateName))
+        {
+            VisualStateManager.GoToState(this, ViewModel.TodoStateName, true);
+        }
+        else if (e.PropertyName == nameof(HomeViewModel.StaminaStateName))
+        {
+            VisualStateManager.GoToState(this, ViewModel.StaminaStateName, true);
+        }
     }
 
-    // ===== 底部悬停条 =====
+    // ===== 视频壁纸暂停按钮 =====
 
     private void SetPointerInVideoStrip(bool inside)
     {
@@ -153,9 +216,9 @@ public sealed partial class HomePage : Page
         UpdateVideoStrip();
     }
 
-    // 鼠标在底部或键盘焦点在按钮上时显示
+    // 鼠标在底部正中，或用键盘选中按钮时显示；用鼠标点过之后留下的焦点不算，否则移开了还在
     private void UpdateVideoStrip() =>
-        VideoStrip.Opacity = _isPointerInVideoStrip || VideoButton.FocusState != FocusState.Unfocused ? 1 : 0;
+        VideoStrip.Opacity = _isPointerInVideoStrip || VideoButton.FocusState == FocusState.Keyboard ? 1 : 0;
 
     // ===== 按钮 =====
 
@@ -164,6 +227,14 @@ public sealed partial class HomePage : Page
     private void Resource_Click(object sender, RoutedEventArgs e) => AppNavigation.Go(AppPage.Resource);
 
     private void AccountInfo_Click(object sender, RoutedEventArgs e) => AppNavigation.Go(AppPage.AccountInfo);
+
+    // 有预下载时两个按钮并成一组，相接的一侧圆角小
+    public CornerRadius StartCorners(bool paired) => paired ? new CornerRadius(5, 15, 15, 5) : new CornerRadius(15);
+
+    // 四个字以内时文字右边放得下星球
+    public bool HasRoomForPlanet(string text) => text.Length <= 4;
+
+    public Visibility AnyVisible(bool first, bool second) => first || second ? Visibility.Visible : Visibility.Collapsed;
 
     public double DimWhen(bool dimmed) => Dimming.When(dimmed);
 

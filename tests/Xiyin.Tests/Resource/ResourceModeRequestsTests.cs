@@ -29,6 +29,16 @@ public sealed class ResourceModeRequestsTests
         Assert.Equal("", _settings.Get(SettingKeys.ResourceModeRequest));
     }
 
+    [Fact]
+    public void 记住最近一次的模式()
+    {
+        Assert.Null(_requests.Last);
+
+        _requests.Remember(ResourceMode.Minimal);
+
+        Assert.Equal(ResourceMode.Minimal, _requests.Last);
+    }
+
     [Theory]
     [InlineData("4.0.0")]
     [InlineData("4.0.0|Lite")]

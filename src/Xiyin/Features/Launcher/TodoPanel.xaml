@@ -1,0 +1,264 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Xiyin.Features.Launcher.TodoPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Xiyin.Features.Launcher"
+    xmlns:controls="using:Xiyin.Controls"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <!-- 铺在一行文字下面，悬停时提亮 -->
+        <Style x:Key="RowButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+        </Style>
+        <Style x:Key="NameStyle" TargetType="TextBlock">
+            <Setter Property="Margin" Value="8,-1,0,1" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
+        </Style>
+        <!-- 等宽字体，不容易看混 0 和 O、1 和 I -->
+        <Style x:Key="CodeStyle" TargetType="TextBlock" BasedOn="{StaticResource NameStyle}">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="CharacterSpacing" Value="40" />
+        </Style>
+        <Style x:Key="TimeStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinLabelStyle}">
+            <Setter Property="Margin" Value="12,-1,0,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="SoonTimeStyle" TargetType="TextBlock" BasedOn="{StaticResource TimeStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource XiyinGoldBrush}" />
+        </Style>
+        <Style x:Key="GroupStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinCaptionTextStyle}">
+            <Setter Property="Margin" Value="8,10,0,4" />
+        </Style>
+
+        <DataTemplate x:Key="RowTemplate" x:DataType="local:TodoRow">
+            <Grid Height="38" Background="Transparent"
+                  ToolTipService.ToolTip="{x:Bind Tip}"
+                  ToolTipService.Placement="Right">
+                <Button Style="{StaticResource RowButtonStyle}"
+                        Visibility="{x:Bind IsClickable}"
+                        AutomationProperties.Name="{x:Bind FullText}"
+                        Tag="{x:Bind}"
+                        Click="Row_Click" />
+                <Grid Padding="0,0,10,0" IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Width="28" Visibility="{x:Bind HasMark}">
+                        <controls:TaskRing HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           Fraction="{x:Bind Ratio}" Visibility="{x:Bind ShowRing}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Style="{StaticResource NameStyle}">
+                        <Run Text="{x:Bind Name}" />
+                        <Run Text="{x:Bind Progress}" FontSize="12" Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                    </TextBlock>
+                    <TextBlock Grid.Column="2" Text="{x:Bind Time}" Style="{StaticResource TimeStyle}" Visibility="{x:Bind IsNotSoon}" />
+                    <TextBlock Grid.Column="2" Text="{x:Bind Time}" Style="{StaticResource SoonTimeStyle}" Visibility="{x:Bind IsSoon}" />
+                </Grid>
+                <CheckBox Width="20" MinWidth="0" Margin="9,0,0,0" Padding="0"
+                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                          RenderTransformOrigin="0.5,0.5"
+                          Visibility="{x:Bind ShowCheck}"
+                          AutomationProperties.Name="{x:Bind CheckName}"
+                          IsChecked="{x:Bind IsDone}"
+                          Tag="{x:Bind}"
+                          Click="Check_Click">
+                    <!-- 系统勾选框是 20，缩到 16，和文字高度接近 -->
+                    <CheckBox.RenderTransform>
+                        <ScaleTransform ScaleX="0.8" ScaleY="0.8" />
+                    </CheckBox.RenderTransform>
+                </CheckBox>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 兑换码：点方框以外的地方复制 -->
+        <DataTemplate x:Key="CodeTemplate" x:DataType="local:RedeemRow">
+            <Grid Height="36" Background="Transparent">
+                <Button Style="{StaticResource RowButtonStyle}"
+                        AutomationProperties.Name="{x:Bind CopyName}"
+                        Tag="{x:Bind}"
+                        PointerEntered="Code_PointerEntered"
+                        PointerExited="Code_PointerExited"
+                        PointerCanceled="Code_PointerExited"
+                        Click="Code_Click" />
+                <Grid Margin="28,0,0,0" Padding="0,0,10,0" IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Code}" Style="{StaticResource CodeStyle}"
+                               Visibility="{x:Bind IsUnused, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind Code}" Style="{StaticResource CodeStyle}"
+                               TextDecorations="Strikethrough"
+                               Foreground="{ThemeResource XiyinTextTertiaryBrush}"
+                               Visibility="{x:Bind IsUsed, Mode=OneWay}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                Visibility="{x:Bind IsCopyNormal, Mode=OneWay}">
+                        <FontIcon Glyph="{x:Bind CopyGlyph, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                        <TextBlock Text="{x:Bind CopyText, Mode=OneWay}" FontSize="12" Margin="{StaticResource XiyinIconTextMargin}"
+                                   Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                Visibility="{x:Bind IsCopyDim, Mode=OneWay}">
+                        <FontIcon Glyph="{x:Bind CopyGlyph, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                        <TextBlock Text="{x:Bind CopyText, Mode=OneWay}" FontSize="12" Margin="{StaticResource XiyinIconTextMargin}"
+                                   Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                Visibility="{x:Bind IsCopyAccent, Mode=OneWay}">
+                        <FontIcon Glyph="{x:Bind CopyGlyph, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource XiyinAccentBrush}" />
+                        <TextBlock Text="{x:Bind CopyText, Mode=OneWay}" FontSize="12" Margin="{StaticResource XiyinIconTextMargin}"
+                                   Foreground="{ThemeResource XiyinAccentBrush}" />
+                    </StackPanel>
+                </Grid>
+                <CheckBox Width="20" MinWidth="0" Margin="9,0,0,0" Padding="0"
+                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                          RenderTransformOrigin="0.5,0.5"
+                          AutomationProperties.Name="{x:Bind UsedName, Mode=OneWay}"
+                          IsChecked="{x:Bind IsUsed, Mode=OneWay}"
+                          Tag="{x:Bind}"
+                          Click="Used_Click">
+                    <!-- 系统勾选框是 20，缩到 16，和文字高度接近 -->
+                    <CheckBox.RenderTransform>
+                        <ScaleTransform ScaleX="0.8" ScaleY="0.8" />
+                    </CheckBox.RenderTransform>
+                </CheckBox>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 底部的抽卡记录 -->
+        <DataTemplate x:Key="RecordTemplate" x:DataType="local:TodoRow">
+            <Grid Height="38" ToolTipService.ToolTip="{x:Bind Tip}" ToolTipService.Placement="Right">
+                <Button Style="{StaticResource RowButtonStyle}"
+                        AutomationProperties.Name="{x:Bind Name}"
+                        Tag="{x:Bind}"
+                        Click="Row_Click" />
+                <Grid Padding="0,0,10,0" IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="28" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE823;" FontSize="16" HorizontalAlignment="Right" VerticalAlignment="Center"
+                              Foreground="{ThemeResource XiyinGoldBrush}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Name}" Style="{StaticResource NameStyle}" />
+                    <TextBlock Grid.Column="2" Text="去更新" Style="{StaticResource SoonTimeStyle}" />
+                </Grid>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 右边距 3：滚动条不贴着边框 -->
+        <ScrollViewer Margin="0,3,3,3" Padding="6,3,9,3">
+            <StackPanel>
+                <Border BorderBrush="{ThemeResource XiyinStrokeBrush}" BorderThickness="0,0,0,1"
+                        Margin="0,0,0,4" Padding="0,0,0,4"
+                        Visibility="{x:Bind ViewModel.HasRedeem, Mode=OneWay}">
+                    <StackPanel>
+                        <Grid Height="34" Background="Transparent"
+                              ToolTipService.ToolTip="{x:Bind ViewModel.RedeemTip, Mode=OneWay}"
+                              ToolTipService.Placement="Right">
+                            <Button Style="{StaticResource RowButtonStyle}"
+                                    Visibility="{x:Bind ViewModel.CanFoldRedeem, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.RedeemTitle, Mode=OneWay}"
+                                    Click="Redeem_Click" />
+                            <Grid Padding="0,0,10,0" IsHitTestVisible="False">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="{x:Bind ViewModel.RedeemGlyph, Mode=OneWay}" FontSize="10" Margin="8,0,0,0"
+                                          VerticalAlignment="Center"
+                                          Foreground="{ThemeResource XiyinTextTertiaryBrush}"
+                                          Visibility="{x:Bind ViewModel.CanFoldRedeem, Mode=OneWay}" />
+                                <TextBlock Grid.Column="1" Style="{StaticResource NameStyle}">
+                                    <Run Text="{x:Bind ViewModel.RedeemTitle, Mode=OneWay}" />
+                                    <Run Text="{x:Bind ViewModel.RedeemRole, Mode=OneWay}" FontSize="12"
+                                         Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                                </TextBlock>
+                                <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.RedeemTime, Mode=OneWay}"
+                                           Style="{StaticResource SoonTimeStyle}"
+                                           Visibility="{x:Bind ViewModel.IsRedeemOpen, Mode=OneWay}" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.RedeemTime, Mode=OneWay}"
+                                           Style="{StaticResource TimeStyle}"
+                                           Visibility="{x:Bind ViewModel.CanFoldRedeem, Mode=OneWay}" />
+                            </Grid>
+                        </Grid>
+                        <StackPanel x:Name="CodePart" Visibility="{x:Bind ViewModel.ShowRedeemCodes, Mode=OneWay}">
+                            <TextBlock Text="来自玩家评论，可能有误" Style="{StaticResource XiyinCaptionTextStyle}" Margin="8,0,0,4"
+                                       Visibility="{x:Bind ViewModel.IsRedeemFromPlayers, Mode=OneWay}" />
+                            <ItemsControl IsTabStop="False"
+                                          ItemsSource="{x:Bind ViewModel.RedeemRows, Mode=OneWay}"
+                                          ItemTemplate="{StaticResource CodeTemplate}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="已全部完成" Style="{StaticResource XiyinCaptionTextStyle}" Margin="8,10"
+                           Visibility="{x:Bind ViewModel.IsTodoAllDone, Mode=OneWay}" />
+                <ItemsControl x:Name="TaskList"
+                              IsTabStop="False"
+                              ItemsSource="{x:Bind ViewModel.TodoTasks, Mode=OneWay}"
+                              ItemTemplate="{StaticResource RowTemplate}" />
+
+                <TextBlock x:Name="UpcomingTitle" Text="即将开始" Style="{StaticResource GroupStyle}"
+                           Visibility="{x:Bind ViewModel.HasTodoUpcoming, Mode=OneWay}" />
+                <ItemsControl x:Name="UpcomingList"
+                              IsTabStop="False"
+                              ItemsSource="{x:Bind ViewModel.TodoUpcoming, Mode=OneWay}"
+                              ItemTemplate="{StaticResource RowTemplate}" />
+
+                <TextBlock x:Name="BannerTitle" Text="卡池" Style="{StaticResource GroupStyle}"
+                           Visibility="{x:Bind ViewModel.HasTodoBanners, Mode=OneWay}" />
+                <ItemsControl x:Name="BannerList"
+                              IsTabStop="False"
+                              ItemsSource="{x:Bind ViewModel.TodoBanners, Mode=OneWay}"
+                              ItemTemplate="{StaticResource RowTemplate}" />
+
+                <Button x:Name="DoneTitle"
+                        Style="{StaticResource RowButtonStyle}"
+                        Height="30" Margin="0,4,0,0" Padding="8,0"
+                        HorizontalContentAlignment="Left"
+                        Visibility="{x:Bind ViewModel.HasTodoDone, Mode=OneWay}"
+                        Click="Done_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="{x:Bind ViewModel.TodoDoneGlyph, Mode=OneWay}" FontSize="10"
+                                  Foreground="{ThemeResource XiyinTextTertiaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.TodoDoneText, Mode=OneWay}" Style="{StaticResource XiyinCaptionTextStyle}" />
+                    </StackPanel>
+                </Button>
+                <ItemsControl x:Name="DoneList"
+                              IsTabStop="False" Opacity="0.6"
+                              Visibility="{x:Bind ViewModel.IsTodoDoneExpanded, Mode=OneWay}"
+                              ItemsSource="{x:Bind ViewModel.TodoDone, Mode=OneWay}"
+                              ItemTemplate="{StaticResource RowTemplate}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" Padding="6,4,12,4"
+                BorderBrush="{ThemeResource XiyinStrokeBrush}" BorderThickness="0,1,0,0"
+                Visibility="{x:Bind ViewModel.HasTodoRecords, Mode=OneWay}">
+            <ItemsControl IsTabStop="False"
+                          ItemsSource="{x:Bind ViewModel.TodoRecords, Mode=OneWay}"
+                          ItemTemplate="{StaticResource RecordTemplate}" />
+        </Border>
+    </Grid>
+</UserControl>

@@ -11,12 +11,13 @@ using Xiyin.Themes;
 
 namespace Xiyin.Features.About;
 
-// 关于页的“应用维护”：缓存和日志；操作结果写在各项的说明里
+// 关于页的“应用维护”：缓存、日志和数据备份；操作结果写在各项的说明里
 public sealed partial class MaintenancePanel : UserControl
 {
     private const string LogDescription = "记录运行状态与错误信息，仅保存在本机，不含账号信息";
 
     private readonly ICacheCleaner _cleaner = App.Services.GetRequiredService<ICacheCleaner>();
+    private readonly IDatabaseBackup _backup = App.Services.GetRequiredService<IDatabaseBackup>();
     private readonly string _logFolder = App.Services.GetRequiredService<DataPaths>().LogDirectory;
 
     private bool _expanded;
@@ -37,6 +38,7 @@ public sealed partial class MaintenancePanel : UserControl
         CacheDetails.Visibility = Visibility.Collapsed;
         _ = RefreshCacheAsync();
         _ = RefreshLogUsageAsync();
+        _ = RefreshBackupAsync();
     }
 
     // ===== 缓存 =====
@@ -135,6 +137,7 @@ public sealed partial class MaintenancePanel : UserControl
     private void MoveBelow(float offset)
     {
         MotionHelper.PlayMoveFrom(LogRow, offset);
+        MotionHelper.PlayMoveFrom(BackupRow, offset);
         ContentMoved?.Invoke(offset);
     }
 
@@ -148,10 +151,12 @@ public sealed partial class MaintenancePanel : UserControl
         LogSummary.Text = files == 0 ? $"{LogDescription}；暂无日志" : $"{LogDescription}；已占用 {ResourceText.Size(bytes)}";
     }
 
-    private void OpenLogs_Click(object sender, RoutedEventArgs e)
+    private void OpenLogs_Click(object sender, RoutedEventArgs e) => OpenFolder(_logFolder);
+
+    private static void OpenFolder(string folder)
     {
-        Directory.CreateDirectory(_logFolder);
-        Process.Start(new ProcessStartInfo { FileName = _logFolder, UseShellExecute = true })?.Dispose();
+        Directory.CreateDirectory(folder);
+        Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true })?.Dispose();
     }
 
     // 导出最近 3 天的日志到桌面，并在资源管理器里选中
@@ -216,6 +221,52 @@ public sealed partial class MaintenancePanel : UserControl
         finally
         {
             ClearLogsButton.IsEnabled = true;
+        }
+    }
+
+    // ===== 数据备份 =====
+
+    private async Task RefreshBackupAsync()
+    {
+        try
+        {
+            BackupSummary.Text = BackupText.Summary(await Task.Run(_backup.Latest));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning("备份", "读取备份文件夹失败", e);
+            BackupSummary.Text = BackupText.Summary(null);
+        }
+    }
+
+    // 备份里有账号信息，打开前提醒
+    private async void OpenBackups_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = Dialogs.Create("打开备份文件夹", "备份中包含 UID 和加密的登录信息，请勿发送给他人。反馈问题时请导出日志，不需要备份。", "打开");
+        if (await Dialogs.ShowAsync(dialog, this, "备份") == ContentDialogResult.Primary)
+        {
+            OpenFolder(_backup.Folder);
+        }
+    }
+
+    private async void Backup_Click(object sender, RoutedEventArgs e)
+    {
+        BackupButton.IsEnabled = false;
+        try
+        {
+            var problem = BackupText.Problem(await Task.Run(_backup.RunNow));
+            if (problem.Length > 0)
+            {
+                BackupSummary.Text = problem;
+            }
+            else
+            {
+                await RefreshBackupAsync();
+            }
+        }
+        finally
+        {
+            BackupButton.IsEnabled = true;
         }
     }
 }

@@ -151,13 +151,44 @@ public sealed partial class MainWindow
 
     private WindowFrame Frame(double scale)
     {
-        var caption = AppWindow.TitleBar.Height > 0
-            ? AppWindow.TitleBar.Height
-            : WindowLayout.ToPixels(WindowLayout.CaptionHeight, scale);
-        return new WindowFrame(
-            AppWindow.Size.Width - AppWindow.ClientSize.Width,
-            AppWindow.Size.Height - AppWindow.ClientSize.Height,
-            caption);
+        var width = AppWindow.Size.Width - AppWindow.ClientSize.Width;
+        var height = AppWindow.Size.Height - AppWindow.ClientSize.Height;
+
+        // 标题栏加高后，客户区少算的可能是标准高度，也可能是加高后的高度，取接近的
+        var top = height - width / 2;
+        var standard = WindowLayout.ToPixels(WindowLayout.CaptionHeight, scale);
+        var tall = AppWindow.TitleBar.Height;
+        var caption = tall > 0 && Math.Abs(top - tall) < Math.Abs(top - standard) ? tall : standard;
+        return new WindowFrame(width, height, caption);
+    }
+
+    // ===== 设置里选窗口大小 =====
+
+    public IReadOnlyList<WindowSizePreset> AvailableSizes()
+    {
+        var scale = WindowScale();
+        return WindowLayout.PresetsFor(scale, Frame(scale), WorkArea());
+    }
+
+    // 内容区大小，按显示缩放换算
+    public (int Width, int Height) CurrentSize()
+    {
+        var scale = WindowScale();
+        var (width, height) = Frame(scale).ContentFor(AppWindow.Size.Width, AppWindow.Size.Height);
+        return ((int)Math.Round(width / scale), (int)Math.Round(height / scale));
+    }
+
+    public void ApplySize(WindowSizePreset preset)
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized } presenter)
+        {
+            presenter.Restore();
+        }
+
+        var scale = WindowScale();
+        var current = new PixelRect(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        var rect = WindowLayout.Resize(preset, current, scale, Frame(scale), WorkArea());
+        AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
     }
 
     // ===== 拖动改大小时保持 16:9 =====

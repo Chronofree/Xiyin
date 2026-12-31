@@ -8,11 +8,11 @@
     NavigationCacheMode="Required">
 
     <Page.Resources>
-        <!-- 开源组件和致谢的胶囊标签，由代码生成 -->
+        <!-- 开源组件和致谢的标签，由代码生成 -->
         <Style x:Key="AboutChipStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
             <Setter Property="Height" Value="28" />
             <Setter Property="Padding" Value="12,0" />
-            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="CornerRadius" Value="{StaticResource XiyinInnerCornerRadius}" />
         </Style>
         <Style x:Key="AboutChipNameStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
@@ -29,9 +29,9 @@
         </Style>
     </Page.Resources>
 
-    <!-- 不用卡片：名片式排版，内容从灵动岛下方开始 -->
+    <!-- 不用卡片：名片式排版，内容从标题栏下方开始 -->
     <ScrollViewer>
-        <StackPanel x:Name="ContentPanel" Padding="{StaticResource XiyinPagePaddingNoToolbar}" Spacing="28">
+        <StackPanel x:Name="ContentPanel" Padding="{StaticResource XiyinPagePadding}" Spacing="28">
 
             <!-- 图标、名称、版本、版权 -->
             <Grid ColumnSpacing="20">
@@ -50,7 +50,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <TextBlock Text="汐音" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Foreground="{ThemeResource XiyinTextPrimaryBrush}" />
-                        <Border Height="22" Padding="10,0" CornerRadius="11" VerticalAlignment="Center"
+                        <Border Height="22" Padding="10,0" CornerRadius="6" VerticalAlignment="Center"
                                 Background="{ThemeResource XiyinAccentGradientBrush}">
                             <TextBlock Text="{x:Bind AppVersion}" FontSize="12" VerticalAlignment="Center"
                                        Foreground="{ThemeResource XiyinOnAccentBrush}" />

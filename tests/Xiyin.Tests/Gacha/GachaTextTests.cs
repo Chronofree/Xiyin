@@ -16,6 +16,17 @@ public sealed class GachaTextTests
         Assert.Equal(expected, GachaText.MaskUid(uid));
     }
 
+    [Theory]
+    [InlineData("100000001", "100000002", "100***001", "100***002")]
+    [InlineData("100111001", "100222001", "1001**001", "1002**001")]
+    [InlineData("100001001", "100002001", "100001001", "100002001")]
+    [InlineData("12345", "12445", "123*5", "124*5")]
+    [InlineData("100000001", "100000001", "100***001", "100***001")]
+    public void 两个UID遮住后一样时_多露几位(string first, string second, string expectedFirst, string expectedSecond)
+    {
+        Assert.Equal((expectedFirst, expectedSecond), GachaText.MaskUidPair(first, second));
+    }
+
     [Fact]
     public void 数字带千位分隔()
     {
@@ -84,6 +95,16 @@ public sealed class GachaTextTests
         Assert.Equal("下次必出 UP", GachaText.PoolHint(Stats(fiveStars: 2, guaranteed: true)));
         Assert.Equal("五星 2 个", GachaText.PoolHint(Stats(fiveStars: 2, guaranteed: false)));
         Assert.Equal("暂无五星", GachaText.PoolHint(Stats(fiveStars: 0, guaranteed: false)));
+    }
+
+    [Fact]
+    public void 卡池的读屏名称和距保底()
+    {
+        var stats = Stats(fiveStars: 2, guaranteed: true) with { SinceFiveStar = 43 };
+
+        Assert.Equal("角色活动唤取，已垫 43 抽，80 抽保底，下次必出 UP", GachaText.PoolDescription(stats));
+        Assert.Equal("距保底 37 抽", GachaText.ToPity(stats));
+        Assert.Equal("距保底 0 抽", GachaText.ToPity(stats with { SinceFiveStar = 81 }));
     }
 
     [Theory]

@@ -5,14 +5,22 @@
     xmlns:controls="using:Xiyin.Controls">
 
     <!-- 圆角 -->
-    <CornerRadius x:Key="XiyinCardCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="XiyinCardCornerRadius">15</CornerRadius>
+    <!-- 按钮、工具栏 15；嵌在里面的小块和 32 以下的小按钮 11（外圆角减内边距 4） -->
+    <CornerRadius x:Key="XiyinControlCornerRadius">15</CornerRadius>
+    <CornerRadius x:Key="XiyinInnerCornerRadius">11</CornerRadius>
+    <!-- 系统控件（普通按钮、下拉框、输入框）和弹窗、菜单也放大一档，和上面协调 -->
+    <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
 
     <!-- 间距 -->
     <Thickness x:Key="XiyinCardPadding">18,16,18,16</Thickness>
 
-    <!-- 页面内容区：左右 36；有工具栏的页面上边距 4（工具栏和灵动岛同一行），没有工具栏的从灵动岛下方开始（上边距 56） -->
-    <Thickness x:Key="XiyinPagePadding">36,4,36,24</Thickness>
-    <Thickness x:Key="XiyinPagePaddingNoToolbar">36,56,36,24</Thickness>
+    <!-- 页面内容区：左右 36；导航在标题栏里，页面紧接着标题栏开始 -->
+    <Thickness x:Key="XiyinPagePadding">36,0,36,24</Thickness>
+
+    <!-- 页面顶部工具栏的高度：各页相同，换页时按钮不会上下跳；视图切换栏去掉自带的上下边距后约 39 -->
+    <x:Double x:Key="XiyinToolbarHeight">40</x:Double>
 
     <!-- 和图标并排的文字上移 1：字体行框上方留白比下方多，直接居中会比图标低；不改变占用的高度 -->
     <Thickness x:Key="XiyinIconTextMargin">0,-1,0,1</Thickness>
@@ -57,7 +65,7 @@
         <Setter Property="Foreground" Value="{ThemeResource XiyinTextSecondaryBrush}" />
     </Style>
 
-    <!-- 实底按钮：和灵动岛、信息卡同一种材质，渐变描边让它凸出来 -->
+    <!-- 实底按钮：和灵动岛同一种材质，描边很淡 -->
     <Style x:Key="XiyinFloatingButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{ThemeResource XiyinFloatingBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource XiyinTextPrimaryBrush}" />
@@ -104,7 +112,7 @@
         </Setter>
     </Style>
 
-    <!-- 凸起的按钮：实底按钮加投影，按下时投影收小，不能点时没有投影；只用于胶囊和圆形按钮 -->
+    <!-- 凸起的按钮：实底按钮加投影，按下时投影收小，不能点时没有投影 -->
     <Style x:Key="XiyinRaisedButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
         <Setter Property="Template">
             <Setter.Value>
@@ -131,7 +139,7 @@
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <controls:SoftShadow x:Name="ShadowPart" ShadowColor="{ThemeResource XiyinShadowColor}" />
+                        <controls:SoftShadow x:Name="ShadowPart" Corners="{TemplateBinding CornerRadius}" ShadowColor="{ThemeResource XiyinShadowColor}" />
                         <Grid x:Name="RootGrid"
                               Background="{TemplateBinding Background}"
                               BorderBrush="{TemplateBinding BorderBrush}"
@@ -151,14 +159,14 @@
         </Setter>
     </Style>
 
-    <!-- 强调色胶囊按钮：主题色附近色相偏移的斜向渐变，底边一道很细的暗线；
+    <!-- 强调色按钮：主题色附近色相偏移的左右渐变，底边一道很细的暗线；
          悬停稍亮，按下稍暗、文字变淡；带投影，按下时收小 -->
     <Style x:Key="XiyinAccentPillButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinFloatingButtonStyle}">
         <Setter Property="Background" Value="{ThemeResource XiyinAccentGradientBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource XiyinOnAccentBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource XiyinAccentEdgeBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="28" />
+        <Setter Property="CornerRadius" Value="{StaticResource XiyinControlCornerRadius}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -185,7 +193,7 @@
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <controls:SoftShadow x:Name="ShadowPart" ShadowColor="{ThemeResource XiyinShadowColor}" />
+                        <controls:SoftShadow x:Name="ShadowPart" Corners="{TemplateBinding CornerRadius}" ShadowColor="{ThemeResource XiyinShadowColor}" />
                         <Grid x:Name="RootGrid"
                               Background="{TemplateBinding Background}"
                               CornerRadius="{TemplateBinding CornerRadius}">
@@ -213,7 +221,7 @@
         <Setter Property="Height" Value="28" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="CornerRadius" Value="13" />
+        <Setter Property="CornerRadius" Value="{StaticResource XiyinInnerCornerRadius}" />
         <Setter Property="UseSystemFocusVisuals" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
@@ -271,7 +279,7 @@
     <Style x:Key="XiyinRoundIconButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinRaisedButtonStyle}">
         <Setter Property="Width" Value="36" />
         <Setter Property="Height" Value="36" />
-        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="CornerRadius" Value="{StaticResource XiyinControlCornerRadius}" />
     </Style>
     <!-- 直接写在背景上的数字：名称、数字、补充说明 -->
     <Style x:Key="XiyinStatLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource XiyinLabelStyle}" />
@@ -296,19 +304,19 @@
     <Style x:Key="XiyinSmallPillButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinRaisedButtonStyle}">
         <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="16,0" />
-        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="CornerRadius" Value="{StaticResource XiyinControlCornerRadius}" />
         <Setter Property="FontSize" Value="13" />
     </Style>
     <Style x:Key="XiyinSmallCardPillButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinCardButtonStyle}">
         <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="16,0" />
-        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="CornerRadius" Value="{StaticResource XiyinControlCornerRadius}" />
         <Setter Property="FontSize" Value="13" />
     </Style>
     <Style x:Key="XiyinSmallAccentPillButtonStyle" TargetType="Button" BasedOn="{StaticResource XiyinAccentPillButtonStyle}">
         <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="16,0" />
-        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="CornerRadius" Value="{StaticResource XiyinControlCornerRadius}" />
         <Setter Property="FontSize" Value="13" />
     </Style>
 </ResourceDictionary>

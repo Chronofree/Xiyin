@@ -250,6 +250,16 @@ public sealed class GachaStatsTests
     }
 
 
+    [Fact]
+    public void 合计_各卡池的总抽数和五星数相加()
+    {
+        var character = GachaStats.Compute(CharacterEvent, Pulls(3, 5, 3), StandardList);
+        var weapon = GachaStats.Compute(WeaponEvent, Pulls(5, 5), StandardList);
+
+        Assert.Equal(new GachaTotals(5, 3), GachaTotals.Of([character, weapon]));
+        Assert.Equal(new GachaTotals(0, 0), GachaTotals.Of([]));
+    }
+
     private static List<GachaRecord> Pulls(params int[] ranks) =>
         Pulls(ranks.Select(r => (r, (string?)null)).ToArray());
 

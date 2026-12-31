@@ -48,6 +48,26 @@ public sealed class PausedTaskStoreTests : IDisposable
         Assert.Null(_store.Take());
     }
 
+    [Fact]
+    public void 因游戏暂停的_记下原因()
+    {
+        _store.Save(Progress(ResourceOperation.Predownload, ResourceTaskStatus.Paused) with { PausedByGame = true });
+
+        Assert.True(_store.Take()!.ByGame);
+    }
+
+    [Fact]
+    public void 旧版记录没有原因_当作用户暂停()
+    {
+        _settings.Set(
+            SettingKeys.ResourcePaused,
+            """{"operation":"Predownload","target":"4.0.0","stage":"Downloading","done":960,"total":1000}""");
+
+        Assert.Equal(
+            new PausedTask(ResourceOperation.Predownload, "4.0.0", ResourceStage.Downloading, 960, 1000),
+            _store.Take());
+    }
+
     [Theory]
     [InlineData(ResourceOperation.Update, "4.0.0")]
     [InlineData(ResourceOperation.Repair, "3.8.0")]

@@ -50,6 +50,54 @@ public sealed class WindowLayoutTests
     }
 
     [Fact]
+    public void 窗口大小_包含最小和默认_从小到大()
+    {
+        var widths = WindowLayout.SizePresets.Select(p => p.Width).ToList();
+
+        Assert.Equal(WindowLayout.MinWidth, widths[0]);
+        Assert.Contains(WindowLayout.DefaultWidth, widths);
+        Assert.Equal(widths.Order(), widths);
+    }
+
+    [Theory]
+    [InlineData(1.0, 4)] // 1920 宽加上边框和任务栏放不下
+    [InlineData(1.5, 1)]
+    [InlineData(2.0, 1)]
+    public void 窗口大小_只列出屏幕放得下的_最小的总在(double scale, int count)
+    {
+        Assert.Equal(count, WindowLayout.PresetsFor(scale, FrameWithoutCaption, Fhd).Count);
+    }
+
+    [Theory]
+    [InlineData(1280, 720, 1)]
+    [InlineData(1100, 620, 0)]
+    [InlineData(1281, 720, 1)]
+    [InlineData(1350, 759, -1)]
+    [InlineData(1280, 1000, -1)]
+    public void 窗口大小_对应当前窗口(int width, int height, int expected)
+    {
+        Assert.Equal(expected, WindowLayout.IndexOfPreset(WindowLayout.SizePresets, width, height));
+    }
+
+    [Fact]
+    public void 窗口大小_选项写宽高和说明()
+    {
+        string[] expected = ["1100 × 619（最小）", "1280 × 720（默认）", "1440 × 810", "1600 × 900", "1920 × 1080"];
+
+        Assert.Equal(expected, WindowLayout.SizePresets.Select(p => p.Text).ToArray());
+    }
+
+    [Fact]
+    public void 换窗口大小_中心不动_超出屏幕时往里挪()
+    {
+        var frame = new WindowFrame(0, 0, 32);
+        var large = WindowLayout.SizePresets.First(p => p.Width == 1600);
+
+        Assert.Equal(new PixelRect(160, 90, 1600, 900), WindowLayout.Resize(large, new PixelRect(320, 180, 1280, 720), 1.0, frame, Fhd));
+        Assert.Equal(new PixelRect(0, 0, 1600, 900), WindowLayout.Resize(large, new PixelRect(0, 0, 1280, 720), 1.0, frame, Fhd));
+    }
+
+    [Fact]
     public void 居中_在工作区中间()
     {
         Assert.Equal((320, 156), WindowLayout.CenterIn(1280, 720, Fhd));

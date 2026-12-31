@@ -6,6 +6,8 @@ namespace Xiyin.Tests.Gacha;
 
 public sealed class GachaSyncServiceTests
 {
+    private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1798000000);
+
     private readonly FakeGachaApi _api = new();
     private readonly InMemoryGachaRecordStore _store = new();
     private readonly InMemorySettingStore _settings = new();
@@ -13,7 +15,7 @@ public sealed class GachaSyncServiceTests
 
     public GachaSyncServiceTests()
     {
-        _service = new GachaSyncService(_api, _store, _settings, TimeSpan.Zero);
+        _service = new GachaSyncService(_api, _store, _settings, new GachaCatalogProvider(""), new ManualTimeProvider(Now), TimeSpan.Zero);
     }
 
     [Fact]
@@ -40,6 +42,7 @@ public sealed class GachaSyncServiceTests
         Assert.Equal(1, result.Fetched[3]);
         Assert.Equal(11, _store.Records.Count);
         Assert.Equal(GachaSamples.Link.Url, _settings.Get(SettingKeys.GachaLastLink));
+        Assert.Equal("100000001:1798000000", _settings.Get(SettingKeys.GachaLastUpdate));
     }
 
     [Fact]
@@ -56,6 +59,7 @@ public sealed class GachaSyncServiceTests
         Assert.Equal(Enumerable.Range(1, 5), _api.Requested);
         Assert.Empty(_store.Records);
         Assert.Null(_settings.Get(SettingKeys.GachaLastLink));
+        Assert.Null(_settings.Get(SettingKeys.GachaLastUpdate));
     }
 
     [Fact]
@@ -68,6 +72,27 @@ public sealed class GachaSyncServiceTests
 
         Assert.True(again.Succeeded);
         Assert.Equal(0, again.Added);
+    }
+
+    [Fact]
+    public async Task 官方记录覆盖的时间里_补全的记录换掉_其他卡池不动()
+    {
+        var time = new DateTimeOffset(2026, 11, 12, 11, 20, 0, GachaRecordIds.ServerOffset);
+        _store.Merge(
+        [
+            new GachaRecord("100000001", GachaRecordIds.ForCompleted(time, 1, 1), 1, time, "1404", "忌炎", "角色", 5, 1, GachaRecordSource.Manual),
+            new GachaRecord("100000001", GachaRecordIds.ForCompleted(time, 3, 1), 3, time, "1503", "维里奈", "角色", 5, 1, GachaRecordSource.Manual),
+        ]);
+        _api.Results[1] = Success(GachaSamples.TenPull("2026-11-12 11:16:30"));
+
+        var result = await _service.SyncAsync(GachaSamples.Link);
+        var again = await _service.SyncAsync(GachaSamples.Link);
+
+        Assert.Equal(10, result.Added);
+        Assert.Equal(new[] { "忌炎" }, result.Adjustment?.Dropped);
+        Assert.Equal(1, result.Adjustment?.Replaced);
+        Assert.Equal(0, again.Adjustment?.Replaced);
+        Assert.Equal("维里奈", Assert.Single(_store.Records.Values, r => r.Source == GachaRecordSource.Manual).Name);
     }
 
     [Fact]
@@ -118,8 +143,21 @@ public sealed class GachaSyncServiceTests
     {
         public Dictionary<(string, string), GachaRecord> Records { get; } = [];
 
-        public int Merge(IReadOnlyCollection<GachaRecord> records) =>
-            records.Count(r => Records.TryAdd((r.PlayerId, r.Id), r));
+        public int Merge(IReadOnlyCollection<GachaRecord> records, GachaAdjustment? adjustment = null)
+        {
+            foreach (var record in adjustment?.Removed ?? [])
+            {
+                Records.Remove((record.PlayerId, record.Id));
+            }
+
+            var added = records.Count(r => Records.TryAdd((r.PlayerId, r.Id), r));
+            foreach (var record in adjustment?.Added ?? [])
+            {
+                Records.Add((record.PlayerId, record.Id), record);
+            }
+
+            return added;
+        }
 
         public IReadOnlyList<GachaRecord> GetAll(string playerId) =>
             Records.Values.Where(r => r.PlayerId == playerId).OrderBy(r => r.Time).ThenBy(r => r.Id).ToList();
@@ -128,5 +166,9 @@ public sealed class GachaSyncServiceTests
 
         public int DeletePlayer(string playerId) =>
             Records.Keys.Where(k => k.Item1 == playerId).ToList().Count(k => Records.Remove(k));
+
+        public int DeleteCompleted(string playerId) =>
+            Records.Where(r => r.Key.Item1 == playerId && r.Value.Source != GachaRecordSource.Official)
+                .Select(r => r.Key).ToList().Count(k => Records.Remove(k));
     }
 }

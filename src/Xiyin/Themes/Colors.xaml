@@ -9,41 +9,67 @@
         <ResourceDictionary x:Key="Default">
             <SolidColorBrush x:Key="XiyinTextPrimaryBrush" Color="#FFFFFFFF" />
             <SolidColorBrush x:Key="XiyinTextSecondaryBrush" Color="#C7FFFFFF" />
-            <SolidColorBrush x:Key="XiyinTextTertiaryBrush" Color="#9EFFFFFF" />
+            <SolidColorBrush x:Key="XiyinTextTertiaryBrush" Color="#B3FFFFFF" />
             <SolidColorBrush x:Key="XiyinStrokeBrush" Color="#1AFFFFFF" />
+            <!-- 色块的外圈：比普通描边明显，色块和卡片颜色接近时也看得见 -->
+            <SolidColorBrush x:Key="XiyinSwatchStrokeBrush" Color="#66FFFFFF" />
             <SolidColorBrush x:Key="XiyinLayerBrush" Color="#0DFFFFFF" />
-            <!-- 浮在壁纸上的实底：灵动岛、信息卡、按钮、提示共用一层，上亮下暗；菜单一层。
-                 颜色由 ThemeService 按主题色的色相计算，这里只是初始值 -->
+            <!-- 列表选中项的底色，比悬停明显 -->
+            <SolidColorBrush x:Key="XiyinSelectionBrush" Color="#17FFFFFF" />
+            <!-- 导航、信息卡、待办、按钮共用的底板；颜色由 ThemeService 按壁纸计算，这里只是初始值。
+                 两端同色，用渐变是因为导航的底板按色标取色 -->
             <LinearGradientBrush x:Key="XiyinFloatingBrush" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#F0343644" Offset="0" />
-                <GradientStop Color="#F02C2E3B" Offset="1" />
+                <GradientStop Color="#DB152F32" Offset="0" />
+                <GradientStop Color="#DB152F32" Offset="1" />
             </LinearGradientBrush>
+            <!-- 信息卡里的分隔线：两端渐隐 -->
+            <LinearGradientBrush x:Key="XiyinFadeLineBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#00FFFFFF" Offset="0" />
+                <GradientStop Color="#59FFFFFF" Offset="0.5" />
+                <GradientStop Color="#00FFFFFF" Offset="1" />
+            </LinearGradientBrush>
+            <!-- 标题文字下面的淡影 -->
+            <SolidColorBrush x:Key="XiyinTitleShadowBrush" Color="#80000000" />
             <!-- 按钮和灵动岛下方的投影 -->
             <Color x:Key="XiyinShadowColor">#33000000</Color>
-            <SolidColorBrush x:Key="XiyinMenuBrush" Color="#F52A2B37" />
-            <!-- 系统菜单、弹出框、下拉框也用菜单层，不用亚克力 -->
+            <!-- 菜单和提示：和底板同色，盖在文字上所以更不透明；系统菜单、弹出框、下拉框也用它，不用亚克力 -->
+            <SolidColorBrush x:Key="XiyinMenuBrush" Color="#F0152F32" />
+            <!-- 浮层描边：很淡，只用来和壁纸分开 -->
+            <LinearGradientBrush x:Key="XiyinFloatingStrokeBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#1AFFFFFF" Offset="0" />
+                <GradientStop Color="#12FFFFFF" Offset="1" />
+            </LinearGradientBrush>
             <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="XiyinMenuBrush" />
             <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="XiyinMenuBrush" />
             <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="XiyinMenuBrush" />
-            <!-- 浮层描边上亮下暗，看起来凸出来 -->
-            <LinearGradientBrush x:Key="XiyinFloatingStrokeBrush" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#40FFFFFF" Offset="0" />
-                <GradientStop Color="#0FFFFFFF" Offset="1" />
-            </LinearGradientBrush>
+            <StaticResource x:Key="MenuFlyoutPresenterBorderBrush" ResourceKey="XiyinFloatingStrokeBrush" />
+            <StaticResource x:Key="FlyoutBorderThemeBrush" ResourceKey="XiyinFloatingStrokeBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="XiyinFloatingStrokeBrush" />
             <!-- 分段选择的底槽 -->
             <SolidColorBrush x:Key="XiyinSegmentTrackBrush" Color="#33000000" />
             <!-- 主题色按钮悬停稍亮、按下稍暗 -->
             <SolidColorBrush x:Key="XiyinAccentHoverBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="XiyinAccentPressedBrush" Color="#14000000" />
-            <!-- 主页底部悬停条：从透明到半透明黑 -->
-            <LinearGradientBrush x:Key="XiyinBottomScrimBrush" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#00000000" Offset="0" />
-                <GradientStop Color="#80000000" Offset="1" />
-            </LinearGradientBrush>
             <SolidColorBrush x:Key="XiyinAccentBrush" Color="#FF5CC8D0" />
+            <!-- 主题色从透明渐显：导航当前页的指示线，左右两半各用一次 -->
+            <LinearGradientBrush x:Key="XiyinAccentFadeBrush" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#005CC8D0" Offset="0" />
+                <GradientStop Color="#FF5CC8D0" Offset="1" />
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="XiyinOnAccentBrush" Color="#FF062A2D" />
-            <!-- 主题色按钮：色相偏移的斜向渐变和下方柔光，由 ThemeService 按主题色计算 -->
-            <LinearGradientBrush x:Key="XiyinAccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
+            <!-- “开始游戏”右侧的星环和星球：跟着按钮文字的深浅，由 ThemeService 按主题色计算。
+                 星环左端淡一些，不抢文字 -->
+            <SolidColorBrush x:Key="XiyinRingBrush" Color="#FF2F4A4D" />
+            <LinearGradientBrush x:Key="XiyinRingFadeBrush" StartPoint="0,0" EndPoint="0.35,0">
+                <GradientStop Color="#402F4A4D" Offset="0" />
+                <GradientStop Color="#FF2F4A4D" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="XiyinPlanetBrush" StartPoint="0.3,0" EndPoint="0.7,1">
+                <GradientStop Color="#A62F4A4D" Offset="0" />
+                <GradientStop Color="#402F4A4D" Offset="1" />
+            </LinearGradientBrush>
+            <!-- 主题色按钮：色相偏移的左右渐变和下方柔光，由 ThemeService 按主题色计算 -->
+            <LinearGradientBrush x:Key="XiyinAccentGradientBrush" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Color="#FF67CFCD" Offset="0" />
                 <GradientStop Color="#FF4CB8CF" Offset="1" />
             </LinearGradientBrush>
@@ -58,14 +84,17 @@
             <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="XiyinAccentEdgeBrush" />
             <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="XiyinAccentEdgeBrush" />
             <SolidColorBrush x:Key="XiyinAccentGlowBrush" Color="#FF37B0B9" />
-            <!-- 语义色：只用于 5 星、4 星和“歪”，不随自定义颜色改变 -->
+            <!-- 语义色：只用于 5 星、4 星、“歪”“非酋”和“欧皇”，不随自定义颜色改变 -->
             <SolidColorBrush x:Key="XiyinGoldBrush" Color="#FFF2C462" />
             <SolidColorBrush x:Key="XiyinPurpleBrush" Color="#FFBBA4FF" />
             <SolidColorBrush x:Key="XiyinLostBrush" Color="#FFFF8E8E" />
+            <SolidColorBrush x:Key="XiyinLuckyBrush" Color="#FF7BE3A1" />
             <SolidColorBrush x:Key="XiyinLostBackgroundBrush" Color="#29FF5A5A" />
             <AcrylicBrush x:Key="XiyinWallpaperOverlayBrush" TintColor="#FF101216" TintOpacity="0.45" FallbackColor="#E6101216" />
             <LinearGradientBrush x:Key="XiyinTitleScrimBrush" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#73000000" Offset="0" />
+                <!-- 标题文字这一段压得深一些，往下很快消失 -->
+                <GradientStop Color="#99000000" Offset="0" />
+                <GradientStop Color="#66000000" Offset="0.35" />
                 <GradientStop Color="#00000000" Offset="1" />
             </LinearGradientBrush>
         </ResourceDictionary>
@@ -76,30 +105,52 @@
             <SolidColorBrush x:Key="XiyinTextSecondaryBrush" Color="#C7000000" />
             <SolidColorBrush x:Key="XiyinTextTertiaryBrush" Color="#9E000000" />
             <SolidColorBrush x:Key="XiyinStrokeBrush" Color="#14000000" />
+            <!-- 色块的外圈：比普通描边明显，色块和卡片颜色接近时也看得见 -->
+            <SolidColorBrush x:Key="XiyinSwatchStrokeBrush" Color="#33000000" />
             <SolidColorBrush x:Key="XiyinLayerBrush" Color="#BDFFFFFF" />
+            <SolidColorBrush x:Key="XiyinSelectionBrush" Color="#0F000000" />
             <LinearGradientBrush x:Key="XiyinFloatingBrush" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#F5FFFFFF" Offset="0" />
-                <GradientStop Color="#F5F6F9F9" Offset="1" />
+                <GradientStop Color="#DBEEF8F9" Offset="0" />
+                <GradientStop Color="#DBEEF8F9" Offset="1" />
             </LinearGradientBrush>
+            <LinearGradientBrush x:Key="XiyinFadeLineBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#00000000" Offset="0" />
+                <GradientStop Color="#40000000" Offset="0.5" />
+                <GradientStop Color="#00000000" Offset="1" />
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="XiyinTitleShadowBrush" Color="#80FFFFFF" />
             <Color x:Key="XiyinShadowColor">#1A000000</Color>
-            <SolidColorBrush x:Key="XiyinMenuBrush" Color="#FAFAFBFC" />
+            <SolidColorBrush x:Key="XiyinMenuBrush" Color="#F5EEF8F9" />
+            <LinearGradientBrush x:Key="XiyinFloatingStrokeBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#0F000000" Offset="0" />
+                <GradientStop Color="#14000000" Offset="1" />
+            </LinearGradientBrush>
             <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="XiyinMenuBrush" />
             <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="XiyinMenuBrush" />
             <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="XiyinMenuBrush" />
-            <LinearGradientBrush x:Key="XiyinFloatingStrokeBrush" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#0D000000" Offset="0" />
-                <GradientStop Color="#2C000000" Offset="1" />
-            </LinearGradientBrush>
+            <StaticResource x:Key="MenuFlyoutPresenterBorderBrush" ResourceKey="XiyinFloatingStrokeBrush" />
+            <StaticResource x:Key="FlyoutBorderThemeBrush" ResourceKey="XiyinFloatingStrokeBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="XiyinFloatingStrokeBrush" />
             <SolidColorBrush x:Key="XiyinSegmentTrackBrush" Color="#0F000000" />
             <SolidColorBrush x:Key="XiyinAccentHoverBrush" Color="#1AFFFFFF" />
             <SolidColorBrush x:Key="XiyinAccentPressedBrush" Color="#14000000" />
-            <LinearGradientBrush x:Key="XiyinBottomScrimBrush" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#00FFFFFF" Offset="0" />
-                <GradientStop Color="#99FFFFFF" Offset="1" />
-            </LinearGradientBrush>
             <SolidColorBrush x:Key="XiyinAccentBrush" Color="#FF0B6E78" />
+            <!-- 主题色从透明渐显：导航当前页的指示线，左右两半各用一次 -->
+            <LinearGradientBrush x:Key="XiyinAccentFadeBrush" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#000B6E78" Offset="0" />
+                <GradientStop Color="#FF0B6E78" Offset="1" />
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="XiyinOnAccentBrush" Color="#FFFFFFFF" />
-            <LinearGradientBrush x:Key="XiyinAccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
+            <SolidColorBrush x:Key="XiyinRingBrush" Color="#FFFFFFFF" />
+            <LinearGradientBrush x:Key="XiyinRingFadeBrush" StartPoint="0,0" EndPoint="0.35,0">
+                <GradientStop Color="#40FFFFFF" Offset="0" />
+                <GradientStop Color="#FFFFFFFF" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="XiyinPlanetBrush" StartPoint="0.3,0" EndPoint="0.7,1">
+                <GradientStop Color="#A6FFFFFF" Offset="0" />
+                <GradientStop Color="#40FFFFFF" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="XiyinAccentGradientBrush" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Color="#FF0C7F83" Offset="0" />
                 <GradientStop Color="#FF075A6C" Offset="1" />
             </LinearGradientBrush>
@@ -115,6 +166,7 @@
             <SolidColorBrush x:Key="XiyinGoldBrush" Color="#FF8A5A00" />
             <SolidColorBrush x:Key="XiyinPurpleBrush" Color="#FF6648C4" />
             <SolidColorBrush x:Key="XiyinLostBrush" Color="#FFB42318" />
+            <SolidColorBrush x:Key="XiyinLuckyBrush" Color="#FF12713C" />
             <SolidColorBrush x:Key="XiyinLostBackgroundBrush" Color="#1ADC2828" />
             <AcrylicBrush x:Key="XiyinWallpaperOverlayBrush" TintColor="#FFF3F3F5" TintOpacity="0.55" FallbackColor="#E6F3F3F5" />
             <LinearGradientBrush x:Key="XiyinTitleScrimBrush" StartPoint="0,0" EndPoint="0,1">

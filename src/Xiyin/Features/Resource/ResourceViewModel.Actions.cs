@@ -140,10 +140,10 @@ public sealed partial class ResourceViewModel
         }
     }
 
-    // 需要时先选模式；在选择框里取消就不开始
+    // 大版本更新先选模式；在选择框里取消就不开始
     private async Task StartWithModeAsync(ResourceOperation operation, ResourceCheckResult? check)
     {
-        if (!ResourceSpace.AsksMode(operation, _staging) || check is not { TargetVersion: { } target } || ChooseMode is not { } choose)
+        if (!ResourceSpace.AsksMode(operation, check, _staging) || check is not { TargetVersion: { } target } || ChooseMode is not { } choose)
         {
             await StartAsync(operation, check?.TargetVersion);
             return;
@@ -158,6 +158,15 @@ public sealed partial class ResourceViewModel
         if (!await monitor.StartAsync(operation, target, mode))
         {
             ShowBanner(InfoBarSeverity.Warning, "未能开始任务", "已有任务正在进行，或后台进程未响应。");
+        }
+    }
+
+    // 在别处更新过游戏，或距上次检查超过 10 分钟
+    private async Task CheckIfNeededAsync()
+    {
+        if (await Task.Run(installs.Sync) || checks.NeedsCheck(ResourceCheckService.PageInterval))
+        {
+            await CheckAsync();
         }
     }
 

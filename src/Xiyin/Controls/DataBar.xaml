@@ -10,6 +10,9 @@
         <Border x:Name="Track" Background="{ThemeResource XiyinTextTertiaryBrush}" Opacity="0.2" />
         <Border x:Name="Bar"
                 Background="{ThemeResource XiyinAccentBrush}"
-                Opacity="{x:Bind BarOpacity, Mode=OneWay}" />
+                Opacity="{x:Bind BarOpacity, Mode=OneWay}">
+            <!-- 指定了颜色时盖住主题色 -->
+            <Border Background="{x:Bind BarBrush, Mode=OneWay}" />
+        </Border>
     </Grid>
 </UserControl>

@@ -53,6 +53,7 @@ public sealed class XiyinDatabase
                 item_type TEXT NOT NULL,
                 rank      INTEGER NOT NULL,
                 count     INTEGER NOT NULL,
+                source    INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (player_id, id)
             );
             CREATE TABLE IF NOT EXISTS community_user (
@@ -113,5 +114,22 @@ public sealed class XiyinDatabase
             );
             """;
         create.ExecuteNonQuery();
+        AddGachaSource(connection);
+    }
+
+    // 0.7 及更早的数据库没有来源列。两个进程可能同时启动，所以在写事务里检查
+    private static void AddGachaSource(SqliteConnection connection)
+    {
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('gacha_record') WHERE name = 'source'";
+        if ((long)command.ExecuteScalar()! == 0)
+        {
+            command.CommandText = "ALTER TABLE gacha_record ADD COLUMN source INTEGER NOT NULL DEFAULT 0";
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 }

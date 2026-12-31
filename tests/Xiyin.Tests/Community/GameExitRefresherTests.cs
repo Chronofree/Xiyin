@@ -14,7 +14,7 @@ public sealed class GameExitRefresherTests : IDisposable
         Path.Combine(Path.GetTempPath(), "xiyin-tests", Guid.NewGuid().ToString("N"));
 
     private readonly SqliteCommunityAccountStore _accounts;
-    private readonly FakeWatcher _watcher = new();
+    private readonly FakeGameWatcher _watcher = new();
     private readonly FakeRefresher _refresher = new();
     private readonly GameExitRefresher _exit;
 
@@ -87,31 +87,6 @@ public sealed class GameExitRefresherTests : IDisposable
         _watcher.Raise(GameEventKind.Stopped);
 
         Assert.Single(_refresher.Requested);
-    }
-
-    private sealed class FakeWatcher : IGameWatcher
-    {
-        public GameRunState State => GameRunState.NotRunning;
-
-        public GameSession? Current => null;
-
-        public event EventHandler<GameEvent>? Changed;
-
-        public void Raise(GameEventKind kind) => Changed?.Invoke(this, new GameEvent(kind, null, Now));
-
-        public void Start()
-        {
-        }
-
-        public bool BeginLaunch() => true;
-
-        public void CancelLaunch()
-        {
-        }
-
-        public void RefreshNow()
-        {
-        }
     }
 
     private sealed class FakeRefresher : IGameDataRefresher

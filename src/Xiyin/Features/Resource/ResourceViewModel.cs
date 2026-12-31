@@ -153,9 +153,9 @@ public sealed partial class ResourceViewModel(
 
         RefreshEnvironment();
         Refresh();
-        if (monitor.Current is null && checks.NeedsCheck(ResourceCheckService.PageInterval))
+        if (monitor.Current is null)
         {
-            _ = CheckAsync();
+            _ = CheckIfNeededAsync();
         }
     }
 

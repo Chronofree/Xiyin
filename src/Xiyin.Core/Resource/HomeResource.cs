@@ -74,10 +74,13 @@ public static class ResourceSpace
         return SizesOf(check, mode).Required;
     }
 
-    // 开始前是否弹框选模式：预下载、没预下载过也没中断的更新才选，其余沿用记录里的模式
-    public static bool AsksMode(ResourceOperation operation, ResourceStaging staging) =>
-        operation == ResourceOperation.Predownload
-        || (operation == ResourceOperation.Update && !staging.Predownloaded && !staging.Interrupted);
+    // 开始前是否弹框选模式：大版本的预下载、没预下载过也没中断的更新才选；
+    // 版本内的小更新和其余情况沿用记录里的模式
+    public static bool AsksMode(ResourceOperation operation, ResourceCheckResult? check, ResourceStaging staging) =>
+        check?.Minimal is not null
+        && !ResourceUpdatePlanner.IsMinorUpdate(check.LocalVersion, check.TargetVersion)
+        && (operation == ResourceOperation.Predownload
+            || (operation == ResourceOperation.Update && !staging.Predownloaded && !staging.Interrupted));
 
     // 读不到剩余空间时不拦；开始前按精简模式判断，全量放不下时选择框里再拦
     public static bool Enough(

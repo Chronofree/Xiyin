@@ -65,6 +65,12 @@ public sealed partial class WallpaperView : UserControl
 
     public async Task ShowAsync(string? path)
     {
+        // 正显示着这张（切过去又马上切回来），不再淡化一遍
+        if (path is not null && path == _path && TargetWidth() == _decodedWidth && BrushOf(_front).ImageSource is not null)
+        {
+            return;
+        }
+
         _path = path;
         if (path is null)
         {
@@ -106,6 +112,21 @@ public sealed partial class WallpaperView : UserControl
         {
             BrushOf(_back).ImageSource = null;
         }
+    }
+
+    /// <summary>先读好图，之后用 ShowAtOnce 显示；读不出来时返回 null</summary>
+    public Task<BitmapImage?> LoadAsync(string path) => LoadAsync(path, TargetWidth());
+
+    /// <summary>直接换图，不淡化：和深浅主题一起换时用</summary>
+    public void ShowAtOnce(string path, BitmapImage bitmap)
+    {
+        _path = path;
+        _decodedWidth = bitmap.DecodePixelWidth;
+        BrushOf(_back).ImageSource = bitmap;
+        SetOpacityInstantly(_back, 1);
+        SetOpacityInstantly(_front, 0);
+        (_front, _back) = (_back, _front);
+        BrushOf(_back).ImageSource = null;
     }
 
     private static void SetOpacityInstantly(UIElement element, double opacity)

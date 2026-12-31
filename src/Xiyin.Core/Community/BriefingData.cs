@@ -54,7 +54,7 @@ public sealed record BriefingPeriod(BriefingKind Kind, int Index, string Title);
 
 public sealed record BriefingSource(string Name, long Count);
 
-// Increase：比上期，如“11%”；当前这一期为空
+// Increase：官方给的比上期，如“11%”；进行中的一期为空，已结束的也可能为空
 public sealed record BriefingResource(int Type, long Total, string Increase, IReadOnlyList<BriefingSource> Sources);
 
 public sealed record BriefingData(IReadOnlyList<BriefingResource> Resources);
